@@ -180,6 +180,18 @@ model LoanPayment {
   @@index([dueDate])
 }
 
+/// An early start for a semi-monthly cutoff — for when salary lands before the
+/// usual 15th / end of month. `boundary` is the cutoff's normal start (the 1st
+/// or the 15th of a month); `startsOn` is the earlier day it actually began.
+/// From startsOn onward everything counts toward that cutoff, and the cutoff
+/// before it ends the day before. No row = the normal schedule.
+model CutoffAdvance {
+  id        String   @id @default(cuid())
+  boundary  DateTime @unique
+  startsOn  DateTime
+  createdAt DateTime @default(now())
+}
+
 /// Remembers when a Bes AI provider (Groq/Gemini) last hit a quota/rate-limit error,
 /// so we stop wasting calls (and the other provider's tiny daily quota) retrying a
 /// provider that's already known to be dead for the rest of its reset window.

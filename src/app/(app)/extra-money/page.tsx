@@ -1,12 +1,11 @@
 import Link from "next/link";
-import dayjs from "dayjs";
 import {
   getAccountsWithBalances,
   getExpenseCategoriesWithProgress,
   computeExtraMoney,
   SPENDING_ACCOUNT_NAMES,
   monthRange,
-  cutoffRange,
+  getCurrentCutoff,
 } from "@/lib/queries";
 import { formatMoney } from "@/lib/format";
 import { ProgressBar } from "@/components/ProgressBar";
@@ -18,8 +17,9 @@ export default async function ExtraMoneyPage({
 }) {
   const { view: viewParam } = await searchParams;
   const view = viewParam === "month" ? "month" : "cutoff";
-  const period = view === "month" ? monthRange() : cutoffRange();
-  const targetScope = view === "month" ? "month" : dayjs().date() <= 14 ? "first-half" : "second-half";
+  const currentCutoff = await getCurrentCutoff();
+  const period = view === "month" ? monthRange() : currentCutoff;
+  const targetScope = view === "month" ? "month" : currentCutoff.scope;
 
   const [accounts, categories] = await Promise.all([
     getAccountsWithBalances(),

@@ -62,7 +62,12 @@ export function DesktopSidebar({
     <aside className="flex w-72 flex-shrink-0 flex-col overflow-y-auto border-r border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950">
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-[11px] text-zinc-400">Hi, Bes 👋 · {cutoff} cutoff</p>
+          <p className="text-[11px] text-zinc-400">
+            Hi, Bes 👋 ·{" "}
+            <Link href="/settings#cutoff" title="Salary came early? Start the next cutoff" className="hover:text-emerald-600 hover:underline dark:hover:text-emerald-400">
+              {cutoff} cutoff
+            </Link>
+          </p>
           <h1 className="text-sm font-semibold tracking-tight">{periodLabel} Budget</h1>
         </div>
         <div className="flex items-center gap-1.5">

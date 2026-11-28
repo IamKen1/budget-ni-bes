@@ -4,6 +4,9 @@ import { ActivityRow } from "@/components/ActivityRow";
 import { ClearDataForm } from "@/components/ClearDataForm";
 import { ScanSheetButton } from "@/components/ScanSheetButton";
 import { logout } from "@/lib/actions/session";
+import { AdvanceCutoffForm } from "@/components/AdvanceCutoffForm";
+import { describeCutoff, getCurrentCutoff, getCutoffAdvances, nextCutoffBoundary } from "@/lib/queries";
+import dayjs from "dayjs";
 
 export default async function SettingsPage({
   searchParams,
@@ -12,7 +15,12 @@ export default async function SettingsPage({
 }) {
   const { page: pageParam } = await searchParams;
   const page = Math.max(1, Number(pageParam) || 1);
-  const activity = await getRecentActivity(page, 5);
+  const [activity, cutoff, advances] = await Promise.all([
+    getRecentActivity(page, 5),
+    getCurrentCutoff(),
+    getCutoffAdvances(),
+  ]);
+  const nextCutoff = describeCutoff(nextCutoffBoundary(cutoff.boundary));
 
   return (
     <div className="flex flex-col gap-5 pb-4 lg:mx-auto lg:max-w-lg lg:px-4 lg:pt-6">
@@ -22,6 +30,26 @@ export default async function SettingsPage({
           App preferences and safety tools
         </p>
       </header>
+
+      <section id="cutoff" className="scroll-mt-4">
+        <h2 className="px-1 pb-2 text-sm font-semibold text-zinc-500 dark:text-zinc-400">
+          Cutoff
+        </h2>
+        <p className="px-1 pb-2 text-xs text-zinc-400">
+          Current: <span className="font-medium text-zinc-600 dark:text-zinc-300">{cutoff.label.replace("-", "–")}</span>{" "}
+          · {dayjs(cutoff.start).format("MMM D")} to {dayjs(cutoff.end).format("MMM D")}
+          {cutoff.advanced && " (started early)"}
+        </p>
+        <AdvanceCutoffForm
+          nextCutoffLabel={nextCutoff.label}
+          advances={advances.map((a) => ({
+            id: a.id,
+            label: a.label,
+            boundary: a.boundary.toISOString(),
+            startsOn: a.startsOn.toISOString(),
+          }))}
+        />
+      </section>
 
       <section>
         <h2 className="px-1 pb-2 text-sm font-semibold text-zinc-500 dark:text-zinc-400">

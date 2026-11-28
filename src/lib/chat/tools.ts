@@ -7,7 +7,7 @@ import {
   getLoanPaymentsByMonth,
   computeExtraMoney,
   monthRange,
-  cutoffRange,
+  getCurrentCutoff,
   literalCutoffHalf,
   type TargetScope,
 } from "@/lib/queries";
@@ -395,9 +395,9 @@ async function toolGetSpending(args: { period: Period; person?: string }) {
 
 async function toolGetBudgetProgress(args?: { period?: "cutoff" | "month" }) {
   const period = args?.period ?? "cutoff";
-  const range = period === "month" ? monthRange() : cutoffRange();
-  const targetScope: TargetScope =
-    period === "month" ? "month" : dayjs().date() <= 14 ? "first-half" : "second-half";
+  const currentCutoff = await getCurrentCutoff();
+  const range = period === "month" ? monthRange() : currentCutoff;
+  const targetScope: TargetScope = period === "month" ? "month" : currentCutoff.scope;
 
   const [categories, accounts] = await Promise.all([
     getExpenseCategoriesWithProgress(range, targetScope),

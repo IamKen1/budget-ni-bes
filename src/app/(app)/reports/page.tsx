@@ -1,6 +1,6 @@
 import Link from "next/link";
 import dayjs from "dayjs";
-import { getAllTransactions, monthRange, cutoffRange, type SerializedTransaction } from "@/lib/queries";
+import { getAllTransactions, monthRange, getCurrentCutoff, type SerializedTransaction } from "@/lib/queries";
 import { formatMoney, formatDateFull } from "@/lib/format";
 import { DeletableTransactionRow } from "@/components/DeletableTransactionRow";
 
@@ -59,7 +59,7 @@ export default async function ReportsPage({
   const totalOutgoing = expenseTx.reduce((s, t) => s + t.amount, 0);
   const net = totalIncoming - totalOutgoing;
 
-  const cutoff = cutoffRange();
+  const cutoff = await getCurrentCutoff();
   const lastMonth = dayjs().subtract(1, "month");
   const presets = [
     { href: "/reports", label: "This Month" },

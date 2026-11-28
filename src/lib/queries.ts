@@ -32,30 +32,107 @@ export function monthRange(reference: Date = new Date()): DateRange {
 // and their stated rule: money received in a 16-31 cutoff funds the next
 // month's 1-15 spending, and money received in a 1-15 cutoff funds that same
 // month's 15-31 spending. So the real boundary is day <= 14 vs day >= 15.
-export function currentCutoffLabel(reference: Date = new Date()): string {
-  const d = dayjs(reference);
-  return d.date() <= 14 ? `1-15` : `16-${d.endOf("month").format("D")}`;
+//
+// Salary doesn't always land on schedule though — sometimes it comes a few
+// days early. A CutoffAdvance row moves a cutoff's start earlier (e.g. the
+// "16-31" cutoff starting on the 13th instead of the 15th); the cutoff before
+// it then ends the day before. Use getCurrentCutoff() to get the real current
+// cutoff with those early starts applied.
+
+export type CutoffScope = "first-half" | "second-half";
+
+export type CutoffInfo = DateRange & {
+  /** Which half's budget targets apply (firstHalfTarget vs the rest). */
+  scope: CutoffScope;
+  /** "1-15" / "16-30" — the cutoff's name, independent of any early start. */
+  shortLabel: string;
+  /** The normal start of this cutoff (the 1st or the 15th). */
+  boundary: Date;
+  /** True when this cutoff started earlier than its normal start. */
+  advanced: boolean;
+};
+
+export type CutoffAdvanceRow = { boundary: Date; startsOn: Date };
+
+/** Normal start (1st or 15th) of the cutoff a date falls in, ignoring early starts. */
+export function naturalCutoffStart(date: Date): Date {
+  const d = dayjs(date);
+  return (d.date() <= 14 ? d.startOf("month") : d.startOf("month").date(15)).toDate();
 }
 
-/** The current semi-monthly cutoff period (1-15 or 16-end) as a DateRange, for
- * dashboards that want to scope KPIs to the current cutoff instead of the
- * full calendar month. See currentCutoffLabel for the underlying schedule and
- * why day 15 itself is grouped into the second half despite the "1-15" label. */
-export function cutoffRange(reference: Date = new Date()): DateRange {
-  const d = dayjs(reference);
-  const monthLabel = d.format("MMMM");
-  if (d.date() <= 14) {
-    return {
-      start: d.startOf("month").toDate(),
-      end: d.startOf("month").add(13, "day").endOf("day").toDate(),
-      label: `${monthLabel} 1-15`,
-    };
+/** Normal start of the cutoff right after the one starting at `boundary`. */
+export function nextCutoffBoundary(boundary: Date): Date {
+  const b = dayjs(boundary).startOf("day");
+  return (b.date() === 1 ? b.date(15) : b.add(1, "month").startOf("month")).toDate();
+}
+
+export function describeCutoff(boundary: Date): {
+  scope: CutoffScope;
+  shortLabel: string;
+  label: string;
+  naturalEnd: Date;
+} {
+  const b = dayjs(boundary).startOf("day");
+  const month = b.format("MMMM");
+  if (b.date() === 1) {
+    return { scope: "first-half", shortLabel: "1-15", label: `${month} 1-15`, naturalEnd: b.date(14).endOf("day").toDate() };
   }
-  return {
-    start: d.startOf("month").add(14, "day").toDate(),
-    end: d.endOf("month").toDate(),
-    label: `${monthLabel} 16-${d.endOf("month").format("D")}`,
+  const last = b.endOf("month").format("D");
+  return { scope: "second-half", shortLabel: `16-${last}`, label: `${month} 16-${last}`, naturalEnd: b.endOf("month").toDate() };
+}
+
+/** Pure: the cutoff `reference` falls in, with any early starts applied. */
+export function resolveCutoff(reference: Date, advances: CutoffAdvanceRow[]): CutoffInfo {
+  const ref = dayjs(reference);
+  const earlyStartFor = (boundary: Date) => {
+    const hit = advances.find((a) => dayjs(a.boundary).isSame(boundary, "day"));
+    return hit ? dayjs(hit.startsOn).startOf("day") : null;
   };
+
+  let boundary = naturalCutoffStart(reference);
+  // The next cutoff may already have started early (salary came in already).
+  const nextEarly = earlyStartFor(nextCutoffBoundary(boundary));
+  if (nextEarly && !ref.isBefore(nextEarly)) boundary = nextCutoffBoundary(boundary);
+
+  const info = describeCutoff(boundary);
+  const ownEarly = earlyStartFor(boundary);
+  const followingEarly = earlyStartFor(nextCutoffBoundary(boundary));
+  return {
+    start: (ownEarly ?? dayjs(boundary)).toDate(),
+    end: followingEarly ? followingEarly.subtract(1, "millisecond").toDate() : info.naturalEnd,
+    label: info.label,
+    scope: info.scope,
+    shortLabel: info.shortLabel,
+    boundary,
+    advanced: ownEarly !== null,
+  };
+}
+
+/** The normal-schedule cutoff (no early starts). Prefer getCurrentCutoff(). */
+export function cutoffRange(reference: Date = new Date()): CutoffInfo {
+  return resolveCutoff(reference, []);
+}
+
+/** The real current cutoff, with any early starts (CutoffAdvance) applied. */
+export async function getCurrentCutoff(reference: Date = new Date()): Promise<CutoffInfo> {
+  const ref = dayjs(reference);
+  const advances = await prisma.cutoffAdvance.findMany({
+    where: {
+      boundary: {
+        gte: ref.subtract(2, "month").toDate(),
+        lte: ref.add(2, "month").toDate(),
+      },
+    },
+  });
+  return resolveCutoff(reference, advances);
+}
+
+export async function getCutoffAdvances(): Promise<{ id: string; boundary: Date; startsOn: Date; label: string }[]> {
+  const rows = await prisma.cutoffAdvance.findMany({
+    where: { boundary: { gte: dayjs().subtract(3, "month").toDate() } },
+    orderBy: { boundary: "desc" },
+  });
+  return rows.map((r) => ({ ...r, label: describeCutoff(r.boundary).label }));
 }
 
 // Loan due dates (and other "which cutoff is this due in" questions) group the

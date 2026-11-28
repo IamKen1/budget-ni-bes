@@ -1,12 +1,11 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import dayjs from "dayjs";
 import {
   getExpenseCategoriesWithProgress,
   getSavingsCategoriesWithProgress,
   getArchivedCategories,
   monthRange,
-  cutoffRange,
+  getCurrentCutoff,
 } from "@/lib/queries";
 import { ArchiveToggleButton } from "@/components/ArchiveToggleButton";
 import { toggleArchiveCategory } from "@/lib/actions/categories";
@@ -42,8 +41,9 @@ export default async function CategoriesPage({
 }) {
   const { view: viewParam } = await searchParams;
   const view = viewParam === "month" ? "month" : "cutoff";
-  const period = view === "month" ? monthRange() : cutoffRange();
-  const targetScope = view === "month" ? "month" : dayjs().date() <= 14 ? "first-half" : "second-half";
+  const currentCutoff = await getCurrentCutoff();
+  const period = view === "month" ? monthRange() : currentCutoff;
+  const targetScope = view === "month" ? "month" : currentCutoff.scope;
   const periodWord = view === "month" ? "this month" : "this cutoff";
 
   const [expenseCategories, savingsCategories, archivedCategories] = await Promise.all([

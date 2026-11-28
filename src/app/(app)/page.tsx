@@ -10,8 +10,7 @@ import {
   getLoanPaymentsByMonth,
   computeExtraMoney,
   monthRange,
-  cutoffRange,
-  currentCutoffLabel,
+  getCurrentCutoff,
   SPENDING_ACCOUNT_NAMES,
   type SerializedTransaction,
 } from "@/lib/queries";
@@ -73,8 +72,9 @@ export default async function DashboardPage({
   // below always reflects whichever one matches the active view.
   const { view: viewParam } = await searchParams;
   const view = viewParam === "month" ? "month" : "cutoff";
-  const period = view === "month" ? monthRange() : cutoffRange();
-  const targetScope = view === "month" ? "month" : dayjs().date() <= 14 ? "first-half" : "second-half";
+  const currentCutoff = await getCurrentCutoff();
+  const period = view === "month" ? monthRange() : currentCutoff;
+  const targetScope = view === "month" ? "month" : currentCutoff.scope;
   const [accounts, expenseCategories, savingsCategories, personSpend, recent, allTransactions, loanGroups] =
     await Promise.all([
       getAccountsWithBalances(),
@@ -89,7 +89,7 @@ export default async function DashboardPage({
   const upcomingLoanGroup = loanGroups.find((g) => !g.payments.every((p) => p.paid)) ?? loanGroups[0];
 
   const totalBalance = accounts.reduce((sum, a) => sum + a.balance, 0);
-  const cutoff = currentCutoffLabel();
+  const cutoff = currentCutoff.shortLabel;
   const totalPersonSpend = personSpend.JENNA + personSpend.KENNETH + personSpend.SHARED;
 
   // "Extra money" — real spendable cash right now: the actual current balance
@@ -124,7 +124,9 @@ export default async function DashboardPage({
   // Due dates group literally ("1-15" includes the 15th — see literalCutoffHalf in queries.ts),
   // unlike spending periods, where day 15 already belongs to the second half.
   const dueWindowEnd =
-    view === "cutoff" && dayjs().date() <= 14 ? dayjs().date(15).endOf("day") : dayjs().endOf("month");
+    view === "cutoff" && currentCutoff.scope === "first-half"
+      ? dayjs(currentCutoff.boundary).date(15).endOf("day")
+      : dayjs(period.end).endOf("month");
   const dueThisPeriod = unpaid.filter((p) => !dayjs(p.dueDate).isAfter(dueWindowEnd));
   const nextPayment = dueThisPeriod.length === 0 ? unpaid[0] : undefined;
 
@@ -159,6 +161,14 @@ export default async function DashboardPage({
               {daysLeft} {daysLeft === 1 ? "day" : "days"} left
             </span>{" "}
             {view === "month" ? "this month" : "in this cutoff"}
+            {view === "cutoff" && (
+              <>
+                {" · "}
+                <Link href="/settings#cutoff" className="font-medium text-emerald-600 dark:text-emerald-400">
+                  {currentCutoff.advanced ? "Started early" : "Salary came early?"}
+                </Link>
+              </>
+            )}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
