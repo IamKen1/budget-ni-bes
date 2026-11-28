@@ -239,7 +239,7 @@ export default async function DashboardPage({
         )}
         {extraMoney < 0 && (
           <p className="mt-2 inline-block rounded-full bg-red-500/30 px-2.5 py-1 text-xs font-semibold">
-            Spending money won't cover the remaining budget
+            Spending money won’t cover the remaining budget
           </p>
         )}
 

@@ -175,9 +175,8 @@ export async function scanSheet(formData: FormData): Promise<ScanResult> {
   const rangeStart = dayjs(minDate).subtract(1, "day").toDate();
   const rangeEnd = dayjs(maxDate).add(1, "day").toDate();
 
-  const [accounts, categories, dbTx] = await Promise.all([
+  const [accounts, dbTx] = await Promise.all([
     prisma.account.findMany(),
-    prisma.category.findMany(),
     prisma.transaction.findMany({
       where: { date: { gte: rangeStart, lte: rangeEnd } },
       include: { account: true, category: true },

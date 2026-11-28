@@ -352,7 +352,7 @@ function EditForm({
             onChange={(e) => setIsSalaryIncome(e.target.checked)}
             className="h-4 w-4 accent-emerald-600"
           />
-          This is salary — counts toward "Deposits" on the dashboard
+          This is salary — counts toward “Deposits” on the dashboard
         </label>
       )}
 
@@ -374,7 +374,7 @@ function EditForm({
             </button>
           </div>
           <p className="px-1 pt-1 text-[11px] text-zinc-400">
-            Date stays the same for the real record — this only changes which cutoff/month it's counted in (e.g. salary landing on the last day of a cutoff but meant to fund the next one).
+            Date stays the same for the real record — this only changes which cutoff/month it’s counted in (e.g. salary landing on the last day of a cutoff but meant to fund the next one).
           </p>
         </Field>
       ) : (

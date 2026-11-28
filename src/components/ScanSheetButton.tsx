@@ -41,7 +41,7 @@ export function ScanSheetButton() {
         <div>
           <p className="text-sm font-medium">{isPending ? "Scanning…" : "Scan Sheet"}</p>
           <p className="text-xs text-zinc-400">
-            Upload JenKen Family.xlsx to check for changes vs. what's logged here
+            Upload JenKen Family.xlsx to check for changes vs. what’s logged here
           </p>
         </div>
         <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5 shrink-0 text-zinc-400">

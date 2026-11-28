@@ -102,7 +102,7 @@ export default async function SettingsPage({
           Resync from Sheet
         </h2>
         <p className="px-1 pb-2 text-xs text-zinc-400">
-          Check your JenKen Family.xlsx against what's logged here — shows what's different, doesn't change anything automatically.
+          Check your JenKen Family.xlsx against what’s logged here — shows what’s different, doesn’t change anything automatically.
         </p>
         <ScanSheetButton />
       </section>
