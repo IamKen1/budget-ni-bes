@@ -1,193 +1,159 @@
 import Link from "next/link";
-import dayjs from "dayjs";
-import { getAllTransactions, monthRange, getCurrentCutoff, type SerializedTransaction } from "@/lib/queries";
-import { formatMoney, formatDateFull } from "@/lib/format";
-import { DeletableTransactionRow } from "@/components/DeletableTransactionRow";
+import { getReportData, parseReportRange, REPORT_RANGES } from "@/lib/reports";
+import { ReportsLedger } from "@/components/reports/Ledger";
+import { ComparisonCards, WeeklyTrend } from "@/components/reports/Comparisons";
+import { BudgetHeatmap, InsightsList, OverspendRanking } from "@/components/reports/Budget";
+import { CashFlow } from "@/components/reports/CashFlow";
+import { FrequentExpenses, LoansReport, SavingsReport, SpendingPatterns, TopExpenses } from "@/components/reports/Habits";
+import { Money, StatTile, percent } from "@/components/reports/ui";
 
-function groupByDate(transactions: SerializedTransaction[]): [string, SerializedTransaction[]][] {
-  const groups = new Map<string, SerializedTransaction[]>();
-  for (const tx of transactions) {
-    const key = formatDateFull(tx.date);
-    const list = groups.get(key) ?? [];
-    list.push(tx);
-    groups.set(key, list);
-  }
-  return Array.from(groups.entries());
-}
+type Search = { tab?: string; range?: string; from?: string; to?: string; all?: string };
 
-export default async function ReportsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ from?: string; to?: string; all?: string }>;
-}) {
-  const { from: fromParam, to: toParam, all } = await searchParams;
-
-  // Neither param given -> defaults to this month. Only one given -> open-ended
-  // on the missing side (from epoch, or through today). "all=1" -> no bounds
-  // at all, ignoring from/to entirely.
-  let start: dayjs.Dayjs | null = null;
-  let end: dayjs.Dayjs | null = null;
-  let rangeLabel: string;
-  if (all) {
-    rangeLabel = "All Time";
-  } else if (fromParam || toParam) {
-    start = fromParam ? dayjs(fromParam).startOf("day") : dayjs(0);
-    end = toParam ? dayjs(toParam).endOf("day") : dayjs().endOf("day");
-    rangeLabel = `${start.format("MMM D, YYYY")} – ${end.format("MMM D, YYYY")}`;
-  } else {
-    const range = monthRange();
-    start = dayjs(range.start);
-    end = dayjs(range.end);
-    rangeLabel = `${start.format("MMM D, YYYY")} – ${end.format("MMM D, YYYY")}`;
-  }
-
-  const [incomeOnlyTx, expenseTx, savingsWithdrawTx] = await Promise.all([
-    getAllTransactions({ entryType: "INCOME", from: start?.toDate(), to: end?.toDate() }),
-    getAllTransactions({ entryType: "EXPENSE", from: start?.toDate(), to: end?.toDate() }),
-    getAllTransactions({ entryType: "SAVINGS_WITHDRAW", from: start?.toDate(), to: end?.toDate() }),
-  ]);
-
-  // Savings withdrawals count as money coming in (available to spend again) —
-  // shown mixed into the Incoming list rather than a separate section, with
-  // TransactionRow's own "Savings Withdrawn" badge telling them apart from
-  // real income.
-  const incomeTx = [...incomeOnlyTx, ...savingsWithdrawTx].sort(
-    (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
-  );
-
-  const totalIncoming = incomeTx.reduce((s, t) => s + t.amount, 0);
-  const totalOutgoing = expenseTx.reduce((s, t) => s + t.amount, 0);
-  const net = totalIncoming - totalOutgoing;
-
-  const cutoff = await getCurrentCutoff();
-  const lastMonth = dayjs().subtract(1, "month");
-  const presets = [
-    { href: "/reports", label: "This Month" },
-    {
-      href: `/reports?from=${lastMonth.startOf("month").format("YYYY-MM-DD")}&to=${lastMonth
-        .endOf("month")
-        .format("YYYY-MM-DD")}`,
-      label: "Last Month",
-    },
-    {
-      href: `/reports?from=${dayjs(cutoff.start).format("YYYY-MM-DD")}&to=${dayjs(cutoff.end).format("YYYY-MM-DD")}`,
-      label: "This Cutoff",
-    },
-    { href: "/reports?all=1", label: "All Time" },
-  ];
+export default async function ReportsPage({ searchParams }: { searchParams: Promise<Search> }) {
+  const params = await searchParams;
+  // Old links (/reports?from=…) were the ledger — keep them landing there.
+  const tab = params.tab === "ledger" || params.from || params.to || params.all ? "ledger" : "insights";
+  const range = parseReportRange(params.range);
 
   return (
-    <div className="flex flex-col gap-5 pb-4 lg:mx-auto lg:max-w-lg lg:px-4 lg:pt-6">
-      <header className="pt-2">
-        <h1 className="text-xl font-semibold tracking-tight">Reports</h1>
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">{rangeLabel}</p>
+    <div className="flex flex-col gap-5 pb-4 lg:mx-auto lg:max-w-6xl lg:px-8 lg:pt-6">
+      <header className="flex flex-col gap-3 pt-2 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <Link
+            href="/"
+            className="mb-1 hidden text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 lg:inline-block"
+          >
+            ← Dashboard
+          </Link>
+          <h1 className="text-xl font-semibold tracking-tight lg:text-2xl">Reports</h1>
+          <p className="text-sm text-zinc-500 dark:text-zinc-400">
+            {tab === "insights" ? "Where the money goes, and where you go over" : "Every incoming and outgoing transaction"}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <nav className="flex gap-0.5 rounded-full bg-zinc-100 p-0.5 dark:bg-zinc-900" aria-label="Report view">
+            {(
+              [
+                { key: "insights", label: "Insights", href: `/reports?range=${range}` },
+                { key: "ledger", label: "Ledger", href: "/reports?tab=ledger" },
+              ] as const
+            ).map((t) => (
+              <Link
+                key={t.key}
+                href={t.href}
+                aria-current={tab === t.key ? "page" : undefined}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                  tab === t.key
+                    ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-800 dark:text-zinc-100"
+                    : "text-zinc-500 dark:text-zinc-400"
+                }`}
+              >
+                {t.label}
+              </Link>
+            ))}
+          </nav>
+
+          {tab === "insights" && (
+            <nav className="flex gap-0.5 rounded-full bg-zinc-100 p-0.5 dark:bg-zinc-900" aria-label="Period">
+              {REPORT_RANGES.map((r) => (
+                <Link
+                  key={r}
+                  href={`/reports?range=${r}`}
+                  aria-current={range === r ? "page" : undefined}
+                  className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
+                    range === r
+                      ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-800 dark:text-zinc-100"
+                      : "text-zinc-500 dark:text-zinc-400"
+                  }`}
+                >
+                  {r === 12 ? "1 year" : `${r} months`}
+                </Link>
+              ))}
+            </nav>
+          )}
+        </div>
       </header>
 
-      <form className="flex items-end gap-2">
-        <label className="flex flex-1 flex-col gap-1">
-          <span className="px-1 text-xs font-medium text-zinc-400">From</span>
-          <input
-            type="date"
-            name="from"
-            defaultValue={start && !all ? start.format("YYYY-MM-DD") : ""}
-            className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-zinc-800 dark:bg-zinc-900"
-          />
-        </label>
-        <label className="flex flex-1 flex-col gap-1">
-          <span className="px-1 text-xs font-medium text-zinc-400">To</span>
-          <input
-            type="date"
-            name="to"
-            defaultValue={end && !all ? end.format("YYYY-MM-DD") : ""}
-            className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-zinc-800 dark:bg-zinc-900"
-          />
-        </label>
-        <button
-          type="submit"
-          className="h-[38px] flex-shrink-0 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition active:scale-95"
-        >
-          Go
-        </button>
-      </form>
+      {tab === "ledger" ? (
+        <ReportsLedger from={params.from} to={params.to} all={params.all} />
+      ) : (
+        <Insights range={range} />
+      )}
+    </div>
+  );
+}
 
-      <div className="no-scrollbar flex gap-2 overflow-x-auto px-0.5 pb-0.5">
-        {presets.map((p) => (
-          <Link
-            key={p.label}
-            href={p.href}
-            className="flex-shrink-0 rounded-full bg-zinc-100 px-3 py-1.5 text-xs font-medium text-zinc-600 transition active:scale-95 dark:bg-zinc-900 dark:text-zinc-300"
-          >
-            {p.label}
-          </Link>
-        ))}
+async function Insights({ range }: { range: ReturnType<typeof parseReportRange> }) {
+  const data = await getReportData(range);
+  const { totals } = data;
+
+  return (
+    <div className="flex flex-col gap-4 lg:gap-5">
+      <p className="-mt-2 text-xs text-zinc-400">{data.rangeLabel}</p>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile
+          label="Spent"
+          value={<Money value={totals.expense} />}
+          sub={
+            <>
+              avg <Money value={totals.avgMonthlyExpense} /> / month
+            </>
+          }
+        />
+        <StatTile label="Income" value={<Money value={totals.income} />} sub={`${data.months.length} months`} />
+        <StatTile
+          label="Saved (net)"
+          value={<Money value={totals.netSaved} />}
+          sub={totals.savingsRate === null ? "No income logged" : `${percent(totals.savingsRate)} of income`}
+          tone={totals.savingsRate !== null && totals.savingsRate < 0.1 ? "warn" : "default"}
+        />
+        <StatTile
+          label="Budgets kept"
+          value={totals.hitRate === null ? "—" : percent(totals.hitRate)}
+          sub={
+            totals.hitRate === null ? (
+              "No completed cutoffs yet"
+            ) : (
+              <>
+                {totals.overCells} over · <Money value={totals.totalOverspend} /> total
+              </>
+            )
+          }
+          tone={totals.hitRate === null ? "default" : totals.hitRate >= 0.85 ? "good" : totals.hitRate >= 0.7 ? "warn" : "bad"}
+        />
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
-        <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-          <p className="text-xs font-medium text-zinc-400">Incoming</p>
-          <p className="mt-1 text-lg font-semibold text-emerald-600 dark:text-emerald-400">
-            {formatMoney(totalIncoming)}
-          </p>
-        </div>
-        <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-          <p className="text-xs font-medium text-zinc-400">Outgoing</p>
-          <p className="mt-1 text-lg font-semibold text-red-500 dark:text-red-400">
-            {formatMoney(totalOutgoing)}
-          </p>
-        </div>
-      </div>
-      <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-        <p className="text-xs font-medium text-zinc-400">Net</p>
-        <p
-          className={`mt-1 text-xl font-semibold ${
-            net < 0 ? "text-red-500 dark:text-red-400" : "text-emerald-600 dark:text-emerald-400"
-          }`}
-        >
-          {formatMoney(net)}
-        </p>
+      <ComparisonCards comparisons={data.comparisons} />
+
+      <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
+        <WeeklyTrend weeks={data.weeklyTrend} />
+        <SpendingPatterns weekdays={data.weekdays} frontLoading={data.frontLoading} avgDaily={totals.avgDailyExpense} />
       </div>
 
-      <section>
-        <div className="flex items-center justify-between px-1 pb-2">
-          <h2 className="text-sm font-semibold text-zinc-500 dark:text-zinc-400">Incoming</h2>
-          <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
-            {formatMoney(totalIncoming)}
-          </span>
-        </div>
-        <div className="flex flex-col gap-3">
-          {groupByDate(incomeTx).map(([date, txs]) => (
-            <div key={date}>
-              <h3 className="px-1 pb-1 text-xs font-semibold uppercase tracking-wide text-zinc-400">{date}</h3>
-              <div className="flex flex-col gap-1 rounded-2xl border border-zinc-200 bg-white p-2 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-                {txs.map((tx) => (
-                  <DeletableTransactionRow key={tx.id} transaction={tx} />
-                ))}
-              </div>
-            </div>
-          ))}
-          {incomeTx.length === 0 && <p className="px-1 text-sm text-zinc-400">Walang incoming this range.</p>}
-        </div>
-      </section>
+      <InsightsList insights={data.insights} />
 
-      <section>
-        <div className="flex items-center justify-between px-1 pb-2">
-          <h2 className="text-sm font-semibold text-zinc-500 dark:text-zinc-400">Outgoing</h2>
-          <span className="text-sm font-semibold text-red-500 dark:text-red-400">{formatMoney(totalOutgoing)}</span>
-        </div>
-        <div className="flex flex-col gap-3">
-          {groupByDate(expenseTx).map(([date, txs]) => (
-            <div key={date}>
-              <h3 className="px-1 pb-1 text-xs font-semibold uppercase tracking-wide text-zinc-400">{date}</h3>
-              <div className="flex flex-col gap-1 rounded-2xl border border-zinc-200 bg-white p-2 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-                {txs.map((tx) => (
-                  <DeletableTransactionRow key={tx.id} transaction={tx} />
-                ))}
-              </div>
-            </div>
-          ))}
-          {expenseTx.length === 0 && <p className="px-1 text-sm text-zinc-400">Walang outgoing this range.</p>}
-        </div>
-      </section>
+      <OverspendRanking categories={data.categories} cutoffs={data.cutoffs} />
+
+      <BudgetHeatmap categories={data.categories} cutoffs={data.cutoffs} />
+
+      <CashFlow months={data.months} />
+
+      <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
+        <TopExpenses items={data.topExpenses} />
+        <FrequentExpenses items={data.frequent} />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
+        <SavingsReport funds={data.savings} />
+        <LoansReport loans={data.loans} />
+      </div>
+
+      <p className="text-center text-[11px] text-zinc-400">
+        Budget comparisons use each category&apos;s current targets. Week, cutoff and month comparisons use the same
+        number of days so far.
+      </p>
     </div>
   );
 }
