@@ -13,13 +13,16 @@ import {
   monthRange,
   getCurrentCutoff,
   SPENDING_ACCOUNT_NAMES,
+  getEarlySalarySuggestion,
   type SerializedTransaction,
 } from "@/lib/queries";
-import { accountTypeLabel, personLabel } from "@/lib/labels";
+import { personLabel } from "@/lib/labels";
 import { TransactionRow } from "@/components/TransactionRow";
 import { ProgressBar } from "@/components/ProgressBar";
 import { MaskableAmount } from "@/components/MaskableAmount";
-import { BalanceVisibilityToggle } from "@/components/BalanceVisibilityToggle";
+import { WalletStack } from "@/components/wallet/WalletStack";
+import { StickyPeriodBar } from "@/components/wallet/StickyPeriodBar";
+import { EarlySalaryPrompt } from "@/components/wallet/EarlySalaryPrompt";
 import { SpecialDayBanner } from "@/components/SpecialDayBanner";
 import { RefreshButton } from "@/components/RefreshButton";
 import { DesktopDashboard } from "@/components/desktop/DesktopDashboard";
@@ -76,7 +79,7 @@ export default async function DashboardPage({
   const currentCutoff = await getCurrentCutoff();
   const period = view === "month" ? monthRange() : currentCutoff;
   const targetScope = view === "month" ? "month" : currentCutoff.scope;
-  const [accounts, expenseCategories, savingsCategories, personSpend, recent, allTransactions, loanGroups] =
+  const [accounts, expenseCategories, savingsCategories, personSpend, recent, allTransactions, loanGroups, salarySuggestion] =
     await Promise.all([
       getAccountsWithBalances(),
       getExpenseCategoriesWithProgress(period, targetScope),
@@ -85,12 +88,12 @@ export default async function DashboardPage({
       getRecentTransactions(8),
       getAllTransactions(),
       getLoanPaymentsByMonth(),
+      getEarlySalarySuggestion(currentCutoff),
     ]);
 
   const upcomingLoanGroup = loanGroups.find((g) => !g.payments.every((p) => p.paid)) ?? loanGroups[0];
 
   const totalBalance = accounts.reduce((sum, a) => sum + a.balance, 0);
-  const cutoff = currentCutoff.shortLabel;
   const totalPersonSpend = personSpend.JENNA + personSpend.KENNETH + personSpend.SHARED;
 
   // "Extra money" — real spendable cash right now: the actual current balance
@@ -112,7 +115,6 @@ export default async function DashboardPage({
   const spendingTarget = accounts
     .filter((a) => SPENDING_ACCOUNT_NAMES.includes(a.name))
     .reduce((s, a) => s + a.monthlyTarget, 0);
-  const spendingPct = spendingTarget > 0 ? Math.min(100, Math.round((spendingBalance / spendingTarget) * 100)) : 0;
 
   const { attention, onTrack } = rankExpenses(expenseCategories, pace);
   const overCategories = attention.filter((c) => c.status === "over");
@@ -138,19 +140,26 @@ export default async function DashboardPage({
     <div className="hidden lg:block">
       <DesktopDashboard
         view={view}
-        cutoff={cutoff}
         periodLabel={period.label}
+        daysLeft={daysLeft}
+        cutoffAdvanced={currentCutoff.advanced}
         totalBalance={totalBalance}
         extraMoney={extraMoney}
         spendingBalance={spendingBalance}
         totalCategoryRemaining={totalCategoryRemaining}
+        perDay={perDay}
+        periodEndLabel={periodEnd.format("MMM D")}
+        spendingAccountNames={SPENDING_ACCOUNT_NAMES}
+        spendingTarget={spendingTarget}
         personSpend={personSpend}
         totalPersonSpend={totalPersonSpend}
         accounts={accounts}
         expenseCategories={expenseCategories}
         savingsCategories={savingsCategories}
+        overCategories={overCategories}
         transactions={allTransactions}
         upcomingLoanGroup={upcomingLoanGroup ?? null}
+        salarySuggestion={salarySuggestion}
       />
     </div>
     <div className="flex flex-col gap-6 pb-4 lg:hidden">
@@ -209,96 +218,28 @@ export default async function DashboardPage({
 
       <SpecialDayBanner />
 
-      {/* Hero: Extra Money is the number you act on; total balance is context. */}
-      <div className="rounded-3xl bg-gradient-to-br from-emerald-600 to-emerald-700 p-4 text-white shadow-lg shadow-emerald-600/20">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-xs font-medium text-emerald-100">Extra Money · safe to spend</p>
-          <div className="flex shrink-0 items-center gap-2">
-            <div className="flex gap-0.5 rounded-full bg-white/15 p-0.5">
-              {(["cutoff", "month"] as const).map((v) => (
-                <Link
-                  key={v}
-                  href={`/?view=${v}`}
-                  className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
-                    view === v ? "bg-white text-emerald-700" : "text-emerald-100"
-                  }`}
-                >
-                  {v === "cutoff" ? "Cutoff" : "Month"}
-                </Link>
-              ))}
-            </div>
-            <BalanceVisibilityToggle />
-          </div>
-        </div>
-        <p className={`mt-0.5 text-3xl font-semibold tracking-tight ${extraMoney < 0 ? "text-red-200" : ""}`}>
-          <MaskableAmount value={extraMoney} />
-        </p>
-        {perDay > 0 && (
-          <p className="mt-2 inline-block rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold">
-            ≈ <MaskableAmount value={perDay} /> / day until {periodEnd.format("MMM D")}
-          </p>
-        )}
-        {extraMoney < 0 && (
-          <p className="mt-2 inline-block rounded-full bg-red-500/30 px-2.5 py-1 text-xs font-semibold">
-            Spending money won’t cover the remaining budget
-          </p>
-        )}
+      {salarySuggestion && view === "cutoff" && <EarlySalaryPrompt suggestion={salarySuggestion} />}
 
-        <div className="mt-4">
-          <div className="flex items-baseline justify-between gap-2 text-[11px] text-emerald-100">
-            <span>Spending money (Maribank + Cash)</span>
-            <span>
-              <span className="font-semibold text-white">
-                <MaskableAmount value={spendingBalance} />
-              </span>
-              {spendingTarget > 0 && (
-                <>
-                  {" "}/ <MaskableAmount value={spendingTarget} />
-                </>
-              )}
-            </span>
-          </div>
-          {spendingTarget > 0 && (
-            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/20">
-              <div className="h-full rounded-full bg-white" style={{ width: `${spendingPct}%` }} />
-            </div>
-          )}
-          <p className="mt-1 text-[11px] text-emerald-100/80">
-            <MaskableAmount value={totalCategoryRemaining} /> still reserved for category budgets
-          </p>
-        </div>
-
-        <div className="mt-3 flex items-center justify-between border-t border-white/20 pt-2.5 text-xs text-emerald-100">
-          <span>
-            Total balance{" "}
-            <span className="font-semibold text-white">
-              <MaskableAmount value={totalBalance} />
-            </span>
-          </span>
-          <Link href={`/extra-money?view=${view}`} className="font-medium text-white">
-            Breakdown ›
-          </Link>
-        </div>
-      </div>
-
-      <section>
-        <SectionHeader title="Accounts" href="/accounts" linkLabel="Manage" />
-        <div className="no-scrollbar flex gap-3 overflow-x-auto px-1 pb-1">
-          {accounts.map((account) => (
-            <Link
-              key={account.id}
-              href={`/transactions?accountId=${account.id}`}
-              className="min-w-[9.5rem] flex-shrink-0 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm transition active:scale-[0.98] dark:border-zinc-800 dark:bg-zinc-900"
-            >
-              <p className="text-xs font-medium text-zinc-400">{accountTypeLabel[account.type]}</p>
-              <p className="mt-1 truncate text-sm font-semibold">{account.name}</p>
-              <p className="mt-2 text-base font-semibold">
-                <MaskableAmount value={account.balance} />
-              </p>
-            </Link>
-          ))}
-        </div>
-      </section>
+      {/* The wallet: every account's balance as a card, with Extra Money — the
+          number you act on — as the card in front. */}
+      <WalletStack
+        mode="link"
+        accounts={accounts}
+        view={view}
+        extraMoney={extraMoney}
+        spendingBalance={spendingBalance}
+        categoryRemaining={totalCategoryRemaining}
+        totalBalance={totalBalance}
+        perDay={perDay}
+        periodEndLabel={periodEnd.format("MMM D")}
+        spendingAccountNames={SPENDING_ACCOUNT_NAMES}
+        spendingTarget={spendingTarget}
+      />
+      <StickyPeriodBar
+        label={period.label.replace("-", "–")}
+        daysLeftText={`${daysLeft} ${daysLeft === 1 ? "day" : "days"} left`}
+        extraMoney={extraMoney}
+      />
 
       {(dueThisPeriod.length > 0 || overCategories.length > 0) && (
         <section>

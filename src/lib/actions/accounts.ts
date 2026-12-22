@@ -148,7 +148,14 @@ export async function moveAccount(id: string, direction: "up" | "down") {
   const index = accounts.findIndex((a) => a.id === id);
   if (index === -1) return { error: "Account not found." };
 
-  const swapIndex = direction === "up" ? index - 1 : index + 1;
+  // Swap with the nearest neighbor of the same archived state: archived
+  // accounts are hidden from the wallet order, so moving past one would look
+  // like the button did nothing.
+  const step = direction === "up" ? -1 : 1;
+  let swapIndex = index + step;
+  while (swapIndex >= 0 && swapIndex < accounts.length && accounts[swapIndex].archived !== accounts[index].archived) {
+    swapIndex += step;
+  }
   if (swapIndex < 0 || swapIndex >= accounts.length) return {};
 
   // Rewrite every sortOrder as its position after the swap, instead of swapping

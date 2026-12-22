@@ -130,6 +130,60 @@ export async function getCurrentCutoff(reference: Date = manilaToday()): Promise
   return resolveCutoff(reference, advances);
 }
 
+export type EarlySalarySuggestion = {
+  /** YYYY-MM-DD — the day the salary landed; passed to advanceCutoff(). */
+  startsOn: string;
+  dateLabel: string;
+  amount: number;
+  accountNames: string[];
+  nextLabel: string;
+  daysEarly: number;
+};
+
+/**
+ * Salary logged a few days before the next cutoff's normal start (the 1st or
+ * the 15th) usually means it came in early — suggest starting the next cutoff
+ * on that day instead of making the family remember Settings › Cutoff.
+ * Returns null when there's nothing to suggest.
+ */
+export async function getEarlySalarySuggestion(
+  cutoff: CutoffInfo,
+  today: Date = manilaToday()
+): Promise<EarlySalarySuggestion | null> {
+  const next = dayjs(nextCutoffBoundary(cutoff.boundary));
+  const t = dayjs(today);
+  const daysToNext = next.diff(t, "day");
+  if (daysToNext < 1 || daysToNext > 7) return null;
+
+  const alreadyAdvanced = await prisma.cutoffAdvance.findUnique({ where: { boundary: next.toDate() } });
+  if (alreadyAdvanced) return null;
+
+  const from = dayjs(cutoff.start).isAfter(t.subtract(7, "day")) ? dayjs(cutoff.start) : t.subtract(7, "day");
+  const salaries = await prisma.transaction.findMany({
+    where: {
+      entryType: "INCOME",
+      isSalaryIncome: true,
+      periodOverride: null,
+      date: { gte: from.toDate(), lt: next.toDate() },
+    },
+    include: { account: true },
+    orderBy: { date: "desc" },
+  });
+  if (salaries.length === 0) return null;
+
+  const latest = dayjs(salaries[0].date);
+  if (latest.date() === 1 || latest.date() === 15) return null;
+  const sameDay = salaries.filter((s) => dayjs(s.date).isSame(latest, "day"));
+  return {
+    startsOn: latest.format("YYYY-MM-DD"),
+    dateLabel: latest.isSame(t, "day") ? "today" : `on ${latest.format("MMM D")}`,
+    amount: sameDay.reduce((s, tx) => s + toNumber(tx.amount), 0),
+    accountNames: Array.from(new Set(sameDay.map((s) => s.account.name))),
+    nextLabel: describeCutoff(next.toDate()).label,
+    daysEarly: next.diff(latest, "day"),
+  };
+}
+
 export async function getCutoffAdvances(): Promise<{ id: string; boundary: Date; startsOn: Date; label: string }[]> {
   const rows = await prisma.cutoffAdvance.findMany({
     where: { boundary: { gte: dayjs().subtract(3, "month").toDate() } },
@@ -554,7 +608,13 @@ export async function getAllTransactions(filter?: {
     } else if (tx.entryType === "EXPENSE" || tx.entryType === "SAVINGS_WITHDRAW") {
       balances.set(tx.accountId, balanceOf(tx.accountId) - amount);
     }
-    return { ...serializeTransaction(tx), runningBalance: balanceOf(tx.accountId) };
+    // A transfer viewed from the receiving account's list must show that
+    // account's balance, not the sending account's.
+    const runningBalance =
+      tx.entryType === "TRANSFER" && tx.toAccountId && filter?.accountId === tx.toAccountId
+        ? balanceOf(tx.toAccountId)
+        : balanceOf(tx.accountId);
+    return { ...serializeTransaction(tx), runningBalance };
   });
 
   const filtered = withBalance.filter((tx) => {

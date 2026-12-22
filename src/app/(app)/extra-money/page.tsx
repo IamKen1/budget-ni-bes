@@ -7,8 +7,10 @@ import {
   monthRange,
   getCurrentCutoff,
 } from "@/lib/queries";
-import { formatMoney } from "@/lib/format";
+import { periodProgress } from "@/lib/category-status";
+import { accountColor } from "@/lib/account-colors";
 import { ProgressBar } from "@/components/ProgressBar";
+import { MaskableAmount } from "@/components/MaskableAmount";
 
 export default async function ExtraMoneyPage({
   searchParams,
@@ -30,86 +32,105 @@ export default async function ExtraMoneyPage({
     accounts,
     categories
   );
+  const colorById = new Map(accounts.map((a, i) => [a.id, accountColor(i)]));
   const spendingAccounts = accounts.filter((a) => SPENDING_ACCOUNT_NAMES.includes(a.name));
-  const notOverCategories = categories.filter((c) => c.periodTarget > 0 && c.periodTotal <= c.periodTarget);
+  const notOverCategories = categories
+    .filter((c) => c.periodTarget > 0 && c.periodTotal <= c.periodTarget)
+    .sort((a, b) => b.periodTarget - b.periodTotal - (a.periodTarget - a.periodTotal));
+  const { daysLeft } = periodProgress(period);
+  const perDay = daysLeft > 0 && extraMoney > 0 ? extraMoney / daysLeft : 0;
 
   return (
-    <div className="flex flex-col gap-5 pb-4 lg:mx-auto lg:max-w-lg lg:px-4 lg:pt-6">
+    <div className="flex flex-col gap-3 pb-4 lg:mx-auto lg:max-w-lg lg:px-4 lg:pt-6">
       <header className="pt-2">
-        <Link href="/" className="text-sm font-medium text-emerald-600 dark:text-emerald-400">
-          ← Dashboard
+        <Link href={`/?view=${view}`} className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+          ‹ Home
         </Link>
-        <h1 className="mt-1 text-xl font-semibold tracking-tight">
-          Extra Money — {period.label}
-        </h1>
-        <p
-          className={`mt-1 text-2xl font-semibold tracking-tight ${
-            extraMoney < 0 ? "text-red-500 dark:text-red-400" : "text-emerald-600 dark:text-emerald-400"
-          }`}
-        >
-          {formatMoney(extraMoney)}
-        </p>
-        <p className="mt-1 text-xs text-zinc-400">
-          {formatMoney(spendingBalance)} sa Maribank + Cash on Hand − {formatMoney(categoryRemaining)} pang budget na di pa nagagastos
+        <h1 className="mt-2 text-2xl font-bold tracking-tight">Extra Money</h1>
+        <p className="text-sm text-zinc-500 dark:text-zinc-400">
+          {period.label.replace("-", "–")} · how it’s computed
         </p>
       </header>
 
-      <section>
-        <div className="flex items-center justify-between px-1 pb-2">
-          <h2 className="text-sm font-semibold text-zinc-500 dark:text-zinc-400">
-            Available Balance
-          </h2>
-          <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
-            {formatMoney(spendingBalance)}
-          </span>
+      <section className="rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex items-baseline justify-between px-4 pb-1 pt-3 text-[11px] font-bold tracking-wider text-zinc-500 dark:text-zinc-400">
+          AVAILABLE BALANCE
+          <MaskableAmount value={spendingBalance} className="text-sm tracking-normal text-zinc-900 dark:text-zinc-100" />
         </div>
-        <div className="flex flex-col gap-1 rounded-2xl border border-zinc-200 bg-white p-2 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex flex-col pb-2">
           {spendingAccounts.map((a) => (
             <Link
               key={a.id}
-              href={`/transactions?accountId=${a.id}`}
-              className="flex items-center justify-between rounded-xl px-3 py-2.5 transition active:bg-zinc-50 dark:active:bg-zinc-800"
+              href={`/accounts/${a.id}`}
+              className="flex items-center justify-between px-4 py-2 transition active:bg-zinc-50 dark:active:bg-zinc-800"
             >
-              <span className="text-sm font-medium">{a.name}</span>
-              <span className="text-sm font-semibold">{formatMoney(a.balance)}</span>
+              <span className="flex items-center gap-2 text-sm font-medium">
+                <i className="h-2.5 w-2.5 rounded-[3px]" style={{ backgroundColor: colorById.get(a.id) }} />
+                {a.name}
+              </span>
+              <MaskableAmount value={a.balance} className="text-sm font-semibold tabular-nums" />
             </Link>
           ))}
         </div>
       </section>
 
-      <section>
-        <div className="flex items-center justify-between px-1 pb-2">
-          <h2 className="text-sm font-semibold text-zinc-500 dark:text-zinc-400">
-            Natitirang Budget (di pa over)
-          </h2>
-          <span className="text-sm font-semibold text-zinc-500 dark:text-zinc-400">
-            −{formatMoney(categoryRemaining)}
-          </span>
+      <p className="text-center text-lg font-bold text-zinc-400" aria-hidden>
+        −
+      </p>
+
+      <section className="rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex items-baseline justify-between px-4 pb-1 pt-3 text-[11px] font-bold tracking-wider text-zinc-500 dark:text-zinc-400">
+          BUDGET STILL LEFT (NOT OVER YET)
+          <MaskableAmount value={categoryRemaining} className="text-sm tracking-normal text-zinc-900 dark:text-zinc-100" />
         </div>
-        <p className="px-1 pb-2 text-xs text-zinc-400">
-          Kung mali yung amount na nagastos, i-tap yung category para makita at ma-edit ang mga transaction doon.
+        <p className="px-4 pb-2 text-xs text-zinc-400">
+          Reserved for these categories. If an amount looks wrong, tap the category to check its transactions.
         </p>
-        <div className="flex flex-col gap-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex flex-col gap-3 px-4 pb-4">
           {notOverCategories.map((c) => (
             <Link key={c.id} href={`/transactions?categoryId=${c.id}`} className="block">
               <ProgressBar label={c.name} value={c.periodTotal} target={c.periodTarget} />
             </Link>
           ))}
-          {notOverCategories.length === 0 && (
-            <p className="text-sm text-zinc-400">Walang natitirang budget this period.</p>
-          )}
+          {notOverCategories.length === 0 && <p className="text-sm text-zinc-400">No budget left this period.</p>}
         </div>
       </section>
 
-      {overBudgetCategories.length > 0 && (
-        <section>
-          <h2 className="px-1 pb-2 text-sm font-semibold text-zinc-500 dark:text-zinc-400">
-            May Sobra Na (di na kasama sa computation)
-          </h2>
-          <p className="px-1 pb-2 text-xs text-zinc-400">
-            Nasa balance na yung sobrang gastos dito, kaya hindi na ibinabawas ulit sa Extra Money.
+      <p className="text-center text-lg font-bold text-zinc-400" aria-hidden>
+        =
+      </p>
+
+      <section
+        className={`flex items-center justify-between rounded-2xl px-4 py-3.5 text-white ${
+          extraMoney < 0 ? "bg-red-700" : "bg-zinc-900 dark:bg-zinc-800"
+        }`}
+      >
+        <div>
+          <p className="text-sm font-semibold">Extra Money</p>
+          <p className="text-xs text-white/70">
+            {extraMoney < 0 ? (
+              "Spending money won’t cover the remaining budget"
+            ) : perDay > 0 ? (
+              <>
+                ≈ <MaskableAmount value={perDay} /> / day for {daysLeft} {daysLeft === 1 ? "day" : "days"}
+              </>
+            ) : (
+              "Safe to spend"
+            )}
           </p>
-          <div className="flex flex-col gap-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+        </div>
+        <MaskableAmount value={extraMoney} className="text-2xl font-bold tracking-tight tabular-nums" />
+      </section>
+
+      {overBudgetCategories.length > 0 && (
+        <section className="mt-2 rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="px-4 pb-1 pt-3 text-[11px] font-bold tracking-wider text-red-600 dark:text-red-400">
+            ALREADY OVER · NOT SUBTRACTED
+          </div>
+          <p className="px-4 pb-2 text-xs text-zinc-400">
+            The overspending already came out of the account balance above, so it isn’t subtracted again.
+          </p>
+          <div className="flex flex-col gap-3 px-4 pb-4">
             {overBudgetCategories.map((c) => (
               <Link key={c.id} href={`/transactions?categoryId=${c.id}`} className="block">
                 <ProgressBar label={c.name} value={c.periodTotal} target={c.periodTarget} />

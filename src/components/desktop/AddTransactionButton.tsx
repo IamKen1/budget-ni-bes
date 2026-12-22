@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { SerializedAccount, SerializedCategory } from "@/lib/queries";
 import { QuickAddTransactionForm } from "@/components/desktop/QuickAddTransactionForm";
+import { useDesktopFilter } from "@/components/desktop/DesktopFilterContext";
 
 export function AddTransactionButton({
   accounts,
@@ -12,6 +13,7 @@ export function AddTransactionButton({
   categories: SerializedCategory[];
 }) {
   const [open, setOpen] = useState(false);
+  const { filter } = useDesktopFilter();
 
   return (
     <>
@@ -48,7 +50,13 @@ export function AddTransactionButton({
                 </svg>
               </button>
             </div>
-            <QuickAddTransactionForm accounts={accounts} categories={categories} onSaved={() => setOpen(false)} bare />
+            <QuickAddTransactionForm
+              accounts={accounts}
+              categories={categories}
+              onSaved={() => setOpen(false)}
+              bare
+              defaultAccountId={filter?.type === "account" ? filter.id : undefined}
+            />
           </div>
         </div>
       )}

@@ -31,6 +31,7 @@ export function QuickAddTransactionForm({
   categories,
   onSaved,
   bare = false,
+  defaultAccountId,
 }: {
   accounts: SerializedAccount[];
   categories: SerializedCategory[];
@@ -39,11 +40,15 @@ export function QuickAddTransactionForm({
   /** True when rendered inside its own container (e.g. a modal) — uses a
    * roomier, labeled layout instead of the compact inline toolbar. */
   bare?: boolean;
+  /** Preselects this account (e.g. the wallet card being filtered on). */
+  defaultAccountId?: string;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [entryType, setEntryType] = useState<EntryType>("EXPENSE");
   const [person, setPerson] = useState<Person>("SHARED");
-  const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
+  const [accountId, setAccountId] = useState(
+    accounts.some((a) => a.id === defaultAccountId) ? defaultAccountId! : accounts[0]?.id ?? ""
+  );
   const [isSalaryIncome, setIsSalaryIncome] = useState(false);
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);

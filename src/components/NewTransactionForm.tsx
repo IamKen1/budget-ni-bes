@@ -30,14 +30,22 @@ function todayISO() {
 export function NewTransactionForm({
   accounts,
   categories,
+  defaultEntryType = "EXPENSE",
+  defaultAccountId,
 }: {
   accounts: SerializedAccount[];
   categories: SerializedCategory[];
+  /** Pre-selected type, e.g. TRANSFER when opened from an account's Transfer button. */
+  defaultEntryType?: EntryType;
+  /** Pre-selected account, e.g. when opened from an account's page. */
+  defaultAccountId?: string;
 }) {
   const router = useRouter();
-  const [entryType, setEntryType] = useState<EntryType>("EXPENSE");
+  const [entryType, setEntryType] = useState<EntryType>(defaultEntryType);
   const [person, setPerson] = useState<Person>("SHARED");
-  const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
+  const [accountId, setAccountId] = useState(
+    defaultAccountId && accounts.some((a) => a.id === defaultAccountId) ? defaultAccountId : accounts[0]?.id ?? ""
+  );
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
