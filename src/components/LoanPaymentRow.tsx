@@ -179,7 +179,7 @@ export function LoanPaymentRow({
           className="h-5 w-5 flex-shrink-0 rounded border-zinc-300 text-emerald-600 focus:ring-emerald-500 dark:border-zinc-700"
         />
 
-        <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-zinc-100 text-[11px] font-semibold text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
+        <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-zinc-100 text-[0.6875rem] font-semibold text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
           {personInitial[loan.person]}
         </span>
 

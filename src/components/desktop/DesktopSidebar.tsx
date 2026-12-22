@@ -70,7 +70,7 @@ export function DesktopSidebar({
           <div className="mt-2 flex flex-col gap-2">
             {[...expenseCategories, ...savingsCategories].map((c) => (
               <div key={c.id} className="rounded-lg border border-zinc-100 p-2 dark:border-zinc-900">
-                <p className="truncate text-[11px] font-medium">{c.name}</p>
+                <p className="truncate text-[0.6875rem] font-medium">{c.name}</p>
                 <div className="mt-1 flex items-center justify-between gap-1">
                   <EditCategoryTargets
                     categoryId={c.id}
@@ -111,7 +111,7 @@ export function DesktopSidebar({
           <div className="flex gap-3 rounded-2xl border border-zinc-200 p-3 dark:border-zinc-800">
             {(["JENNA", "KENNETH", "SHARED"] as const).map((p) => (
               <div key={p} className="flex-1">
-                <p className="text-[11px] font-medium text-zinc-400">{personLabel[p]}</p>
+                <p className="text-[0.6875rem] font-medium text-zinc-400">{personLabel[p]}</p>
                 <p className="mt-0.5 text-sm font-semibold">{money(personSpend[p])}</p>
                 <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
                   <div

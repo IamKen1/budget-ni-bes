@@ -356,6 +356,7 @@ async function toolGetSpending(args: { period: Period; person?: string }) {
   const { start, end } = periodRange(args.period);
   const where: Record<string, unknown> = {
     entryType: "EXPENSE",
+    isAdjustment: false,
     date: { gte: start, lte: end },
   };
   if (args.person && args.person !== "ALL") where.person = args.person;

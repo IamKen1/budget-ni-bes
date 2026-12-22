@@ -30,7 +30,7 @@ export function MarkPaidButton({ id }: { id: string }) {
           setConfirming(false);
         });
       }}
-      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold text-white transition active:scale-95 disabled:opacity-60 ${
+      className={`rounded-full px-2.5 py-1 text-[0.6875rem] font-semibold text-white transition active:scale-95 disabled:opacity-60 ${
         confirming ? "bg-amber-600" : "bg-emerald-600"
       }`}
     >

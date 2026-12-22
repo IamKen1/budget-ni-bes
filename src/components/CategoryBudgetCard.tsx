@@ -34,7 +34,7 @@ export function CategoryBudgetCard({
           style={{ width: `${visible ? pct : 0}%` }}
         />
       </div>
-      <p className={`mt-1 truncate text-[11px] font-medium ${over ? "text-red-500" : "text-zinc-400"}`}>
+      <p className={`mt-1 truncate text-[0.6875rem] font-medium ${over ? "text-red-500" : "text-zinc-400"}`}>
         {target > 0 ? (
           over ? (
             <>

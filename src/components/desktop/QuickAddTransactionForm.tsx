@@ -70,7 +70,7 @@ export function QuickAddTransactionForm({
     ? "w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-500 dark:border-zinc-800 dark:bg-zinc-900"
     : "w-full rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-xs outline-none focus:border-emerald-500 dark:border-zinc-800 dark:bg-zinc-950";
   const pillClass = (active: boolean, activeTone: "emerald" | "zinc") =>
-    `rounded-full font-medium transition ${bare ? "px-3.5 py-2 text-sm" : "px-2.5 py-1 text-[11px]"} ${
+    `rounded-full font-medium transition ${bare ? "px-3.5 py-2 text-sm" : "px-2.5 py-1 text-[0.6875rem]"} ${
       active
         ? activeTone === "emerald"
           ? "bg-emerald-600 text-white"

@@ -439,7 +439,10 @@ export async function getPeriodSummary(range: DateRange = monthRange()) {
   // count toward it (or vice versa: dated inside but overridden elsewhere), so
   // the DB fetch has to be a superset; effectiveDate() below decides for real.
   const transactions = await prisma.transaction.findMany({
-    where: { OR: [{ date: { gte: start, lte: end } }, { periodOverride: { gte: start, lte: end } }] },
+    where: {
+      isAdjustment: false,
+      OR: [{ date: { gte: start, lte: end } }, { periodOverride: { gte: start, lte: end } }],
+    },
   });
 
   let income = 0;
@@ -519,6 +522,7 @@ export async function getPersonSpendBreakdown(
   const transactions = await prisma.transaction.findMany({
     where: {
       entryType: "EXPENSE",
+      isAdjustment: false,
       OR: [{ date: { gte: start, lte: end } }, { periodOverride: { gte: start, lte: end } }],
     },
   });

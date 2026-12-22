@@ -150,7 +150,7 @@ async function Insights({ range }: { range: ReturnType<typeof parseReportRange> 
         <LoansReport loans={data.loans} />
       </div>
 
-      <p className="text-center text-[11px] text-zinc-400">
+      <p className="text-center text-[0.6875rem] text-zinc-400">
         Budget comparisons use each category&apos;s current targets. Week, cutoff and month comparisons use the same
         number of days so far.
       </p>

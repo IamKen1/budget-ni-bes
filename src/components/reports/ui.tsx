@@ -68,7 +68,7 @@ export function StatTile({
     <div className="min-w-0 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
       <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">{label}</p>
       <p className={`mt-1 truncate text-lg font-semibold tabular-nums lg:text-xl ${toneClass}`}>{value}</p>
-      {sub && <p className="mt-0.5 text-[11px] text-zinc-400">{sub}</p>}
+      {sub && <p className="mt-0.5 text-[0.6875rem] text-zinc-400">{sub}</p>}
     </div>
   );
 }
@@ -97,7 +97,7 @@ export function Tip({
       {children}
       <span
         role="tooltip"
-        className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1.5 hidden w-max max-w-[14rem] -translate-x-1/2 rounded-lg bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium leading-snug text-white shadow-lg group-hover/tip:block group-focus/tip:block dark:bg-zinc-100 dark:text-zinc-900"
+        className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1.5 hidden w-max max-w-[14rem] -translate-x-1/2 rounded-lg bg-zinc-900 px-2.5 py-1.5 text-[0.6875rem] font-medium leading-snug text-white shadow-lg group-hover/tip:block group-focus/tip:block dark:bg-zinc-100 dark:text-zinc-900"
       >
         {tip}
       </span>
@@ -107,7 +107,7 @@ export function Tip({
 
 export function LegendItem({ color, label }: { color: string; label: string }) {
   return (
-    <span className="inline-flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+    <span className="inline-flex items-center gap-1.5 text-[0.6875rem] text-zinc-500 dark:text-zinc-400">
       <span className={`h-2.5 w-2.5 rounded-sm ${color}`} />
       {label}
     </span>

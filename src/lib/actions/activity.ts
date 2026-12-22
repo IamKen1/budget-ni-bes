@@ -87,6 +87,8 @@ async function undoTransaction(log: {
     toAccountId: d.toAccountId,
     isSalaryIncome: d.isSalaryIncome,
     periodOverride: d.periodOverride ? new Date(d.periodOverride) : null,
+    // Older log entries predate this field.
+    isAdjustment: d.isAdjustment ?? false,
   };
   if (log.action === "DELETE") {
     await prisma.transaction.create({ data: { id: log.entityId, ...data } });

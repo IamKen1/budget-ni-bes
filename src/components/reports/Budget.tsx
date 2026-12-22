@@ -113,7 +113,7 @@ export function OverspendRanking({
                     className="block truncate text-sm font-medium hover:underline"
                   >
                     {c.name}
-                    {c.archived && <span className="ml-1 text-[11px] text-zinc-400">(archived)</span>}
+                    {c.archived && <span className="ml-1 text-[0.6875rem] text-zinc-400">(archived)</span>}
                   </Link>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400">
                     Over in{" "}
@@ -171,7 +171,7 @@ export function OverspendRanking({
                     </span>
                   </p>
                   {c.suggestedTarget && (
-                    <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                    <p className="text-[0.6875rem] text-amber-600 dark:text-amber-400">
                       Realistic target: <Money value={c.suggestedTarget} />
                     </p>
                   )}
@@ -190,12 +190,12 @@ function HeatLegend() {
   return (
     <div className="mt-4 flex flex-wrap gap-x-3 gap-y-1.5 border-t border-zinc-100 pt-3 dark:border-zinc-800">
       {(["over", "near", "ok", "unbudgeted"] as const).map((s) => (
-        <span key={s} className="inline-flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+        <span key={s} className="inline-flex items-center gap-1.5 text-[0.6875rem] text-zinc-500 dark:text-zinc-400">
           <span className={`h-3 w-3 rounded-[3px] ${CELL[s].cls}`} />
           {CELL[s].label}
         </span>
       ))}
-      <span className="inline-flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+      <span className="inline-flex items-center gap-1.5 text-[0.6875rem] text-zinc-500 dark:text-zinc-400">
         <span className="h-3 w-3 rounded-[3px] bg-zinc-100 ring-2 ring-zinc-400 ring-offset-1 ring-offset-white dark:bg-zinc-800 dark:ring-offset-zinc-900" />
         Current cutoff (in progress)
       </span>
@@ -219,7 +219,7 @@ export function BudgetHeatmap({ categories, cutoffs }: { categories: CategoryRep
       subtitle="How much of each cutoff's target was used. Swipe sideways on mobile."
     >
       <div className="-mx-4 overflow-x-auto px-4 lg:mx-0 lg:px-0">
-        <table className="w-full border-separate border-spacing-[2px] text-[11px]">
+        <table className="w-full border-separate border-spacing-[2px] text-[0.6875rem]">
           <thead>
             <tr>
               <th className="sticky left-0 z-10 bg-white pr-2 text-left font-medium text-zinc-400 dark:bg-zinc-900">

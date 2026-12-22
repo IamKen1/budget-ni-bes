@@ -53,7 +53,7 @@ export default async function ExtraMoneyPage({
       </header>
 
       <section className="rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="flex items-baseline justify-between px-4 pb-1 pt-3 text-[11px] font-bold tracking-wider text-zinc-500 dark:text-zinc-400">
+        <div className="flex items-baseline justify-between px-4 pb-1 pt-3 text-[0.6875rem] font-bold tracking-wider text-zinc-500 dark:text-zinc-400">
           AVAILABLE BALANCE
           <MaskableAmount value={spendingBalance} className="text-sm tracking-normal text-zinc-900 dark:text-zinc-100" />
         </div>
@@ -79,7 +79,7 @@ export default async function ExtraMoneyPage({
       </p>
 
       <section className="rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="flex items-baseline justify-between px-4 pb-1 pt-3 text-[11px] font-bold tracking-wider text-zinc-500 dark:text-zinc-400">
+        <div className="flex items-baseline justify-between px-4 pb-1 pt-3 text-[0.6875rem] font-bold tracking-wider text-zinc-500 dark:text-zinc-400">
           BUDGET STILL LEFT (NOT OVER YET)
           <MaskableAmount value={categoryRemaining} className="text-sm tracking-normal text-zinc-900 dark:text-zinc-100" />
         </div>
@@ -124,7 +124,7 @@ export default async function ExtraMoneyPage({
 
       {overBudgetCategories.length > 0 && (
         <section className="mt-2 rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="px-4 pb-1 pt-3 text-[11px] font-bold tracking-wider text-red-600 dark:text-red-400">
+          <div className="px-4 pb-1 pt-3 text-[0.6875rem] font-bold tracking-wider text-red-600 dark:text-red-400">
             ALREADY OVER · NOT SUBTRACTED
           </div>
           <p className="px-4 pb-2 text-xs text-zinc-400">

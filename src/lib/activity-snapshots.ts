@@ -15,6 +15,7 @@ export function transactionSnapshot(tx: {
   toAccountId: string | null;
   isSalaryIncome: boolean;
   periodOverride: Date | null;
+  isAdjustment?: boolean;
 }) {
   return {
     date: tx.date.toISOString(),
@@ -27,6 +28,7 @@ export function transactionSnapshot(tx: {
     toAccountId: tx.toAccountId,
     isSalaryIncome: tx.isSalaryIncome,
     periodOverride: tx.periodOverride ? tx.periodOverride.toISOString() : null,
+    isAdjustment: tx.isAdjustment ?? false,
   };
 }
 

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import dayjs from "dayjs";
+import { manilaTodayISO } from "@/lib/dates";
 import { getAllAccounts, getAccountsWithBalances } from "@/lib/queries";
 import { accountTypeLabel } from "@/lib/labels";
 import { accountColor } from "@/lib/account-colors";
@@ -48,14 +50,18 @@ export default async function AccountsPage() {
                 </div>
                 <Link href={`/accounts/${account.id}`} className="flex min-w-0 flex-1 items-center justify-between gap-3">
                   <span className="min-w-0">
-                    <span className="block truncate text-[15px] font-semibold">{account.name}</span>
-                    <span className="block text-[11px] font-medium text-white/70">
+                    <span className="block truncate text-[0.9375rem] font-semibold">{account.name}</span>
+                    <span className="block text-[0.6875rem] font-medium text-white/70">
                       {accountTypeLabel[account.type]}
                       {account.monthlyTarget > 0 && (
                         <>
                           {" "}· target <MaskableAmount value={account.monthlyTarget} /> / month
                         </>
                       )}
+                      {" · "}
+                      {account.lastCheckedAt
+                        ? `Checked ${dayjs(manilaTodayISO(account.lastCheckedAt)).format("MMM D")}`
+                        : "Not checked yet"}
                     </span>
                   </span>
                   <span className="flex shrink-0 items-center gap-2">

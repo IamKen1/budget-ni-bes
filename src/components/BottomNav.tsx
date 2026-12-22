@@ -156,7 +156,7 @@ export function BottomNav() {
           type="button"
           onClick={() => setOpen(!open)}
           aria-label="Open Bes AI chat"
-          className={`flex flex-1 flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium transition active:scale-95 ${
+          className={`flex flex-1 flex-col items-center justify-center gap-1 py-2.5 text-[0.6875rem] font-medium transition active:scale-95 ${
             open ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-400 dark:text-zinc-500"
           }`}
         >
@@ -179,7 +179,7 @@ function NavLink({
   return (
     <Link
       href={item.href}
-      className={`flex flex-1 flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium transition active:scale-95 ${
+      className={`flex flex-1 flex-col items-center justify-center gap-1 py-2.5 text-[0.6875rem] font-medium transition active:scale-95 ${
         active
           ? "text-emerald-600 dark:text-emerald-400"
           : "text-zinc-400 dark:text-zinc-500"

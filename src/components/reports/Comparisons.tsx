@@ -24,7 +24,7 @@ function ComparisonCard({ c }: { c: PeriodComparison }) {
       <div className="flex flex-col gap-2.5">
         <BarRow label={c.currentLabel} value={c.current} max={max} color={SERIES.orange.bg} strong />
         <BarRow label={`${c.previousLabel} (same ${dayWord})`} value={c.previous} max={max} color="bg-zinc-300 dark:bg-zinc-600" />
-        <p className="text-[11px] text-zinc-400">
+        <p className="text-[0.6875rem] text-zinc-400">
           Whole {c.key === "week" ? "last week" : c.key === "cutoff" ? "last cutoff" : "last month"}:{" "}
           <Money value={c.previousFull} />
         </p>
@@ -32,7 +32,7 @@ function ComparisonCard({ c }: { c: PeriodComparison }) {
 
       {c.movers.length > 0 && (
         <div className="mt-3 border-t border-zinc-100 pt-3 dark:border-zinc-800">
-          <p className="mb-1.5 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">What changed most</p>
+          <p className="mb-1.5 text-[0.6875rem] font-medium text-zinc-500 dark:text-zinc-400">What changed most</p>
           <ul className="flex flex-col gap-1">
             {c.movers.map((m) => (
               <li key={m.name} className="flex items-center justify-between gap-2 text-xs">
@@ -98,7 +98,7 @@ export function WeeklyTrend({ weeks }: { weeks: WeekTotal[] }) {
       title="Weekly spending"
       subtitle="Last 8 weeks, Monday to Sunday"
       action={
-        <span className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+        <span className="flex items-center gap-1.5 text-[0.6875rem] text-zinc-500 dark:text-zinc-400">
           <span className="w-4 border-t border-dashed border-zinc-400" />
           7-week avg <Money value={avg} />
         </span>
@@ -131,7 +131,7 @@ export function WeeklyTrend({ weeks }: { weeks: WeekTotal[] }) {
       </div>
       <div className="mt-1.5 flex gap-1.5">
         {weeks.map((w) => (
-          <span key={w.start} className="flex-1 truncate text-center text-[10px] text-zinc-400">
+          <span key={w.start} className="flex-1 truncate text-center text-[0.625rem] text-zinc-400">
             {w.current ? "This wk" : dayjs(w.start).format("MMM D")}
           </span>
         ))}

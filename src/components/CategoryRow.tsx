@@ -101,7 +101,7 @@ export function CategoryRow(props: Props) {
           )}
         </div>
 
-        <div className="mt-1 flex items-center justify-between gap-3 text-[11px] font-medium">
+        <div className="mt-1 flex items-center justify-between gap-3 text-[0.6875rem] font-medium">
           <span className={isSavings && status !== "none" ? TEXT.done : TEXT[status]}>
             {statusText}
             {hint && ` · ${hint}`}

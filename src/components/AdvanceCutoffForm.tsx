@@ -52,7 +52,7 @@ export function AdvanceCutoffForm({
                 }
               });
             }}
-            className="h-[38px] flex-shrink-0 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition active:scale-95 disabled:opacity-50"
+            className="h-[2.375rem] flex-shrink-0 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition active:scale-95 disabled:opacity-50"
           >
             {isPending ? "Saving…" : "Start early"}
           </button>
@@ -70,7 +70,7 @@ export function AdvanceCutoffForm({
             >
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium">{a.label.replace("-", "–")}</p>
-                <p className="text-[11px] text-zinc-400">
+                <p className="text-[0.6875rem] text-zinc-400">
                   Started {dayjs(a.startsOn).format("MMM D")} instead of {dayjs(a.boundary).format("MMM D")}
                 </p>
               </div>

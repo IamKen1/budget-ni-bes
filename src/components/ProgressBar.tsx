@@ -51,7 +51,7 @@ export function ProgressBar({
       </div>
       {showVariance && target > 0 && (
         <p
-          className={`mt-1 text-[11px] font-medium ${
+          className={`mt-1 text-[0.6875rem] font-medium ${
             overBudget
               ? "text-red-500"
               : tone === "emerald"

@@ -36,7 +36,7 @@ export async function ReportsLedger({ from: fromParam, to: toParam, all }: { fro
     rangeLabel = `${start.format("MMM D, YYYY")} – ${end.format("MMM D, YYYY")}`;
   }
 
-  const [incomeOnlyTx, expenseTx, savingsWithdrawTx, cutoff] = await Promise.all([
+  const [incomeOnlyTx, allExpenseTx, savingsWithdrawTx, cutoff] = await Promise.all([
     getAllTransactions({ entryType: "INCOME", from: start?.toDate(), to: end?.toDate() }),
     getAllTransactions({ entryType: "EXPENSE", from: start?.toDate(), to: end?.toDate() }),
     getAllTransactions({ entryType: "SAVINGS_WITHDRAW", from: start?.toDate(), to: end?.toDate() }),
@@ -45,7 +45,10 @@ export async function ReportsLedger({ from: fromParam, to: toParam, all }: { fro
 
   // Savings withdrawals count as money coming in (available to spend again) —
   // shown mixed into Incoming, with TransactionRow's own badge telling them apart.
-  const incomeTx = [...incomeOnlyTx, ...savingsWithdrawTx].sort(
+  // Balance adjustments (from Check balance) only correct an account's balance;
+  // they aren't real money in or out, so the ledger leaves them out.
+  const expenseTx = allExpenseTx.filter((t) => !t.isAdjustment);
+  const incomeTx = [...incomeOnlyTx.filter((t) => !t.isAdjustment), ...savingsWithdrawTx].sort(
     (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
   );
 
@@ -96,7 +99,7 @@ export async function ReportsLedger({ from: fromParam, to: toParam, all }: { fro
           </label>
           <button
             type="submit"
-            className="h-[38px] flex-shrink-0 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition active:scale-95"
+            className="h-[2.375rem] flex-shrink-0 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition active:scale-95"
           >
             Go
           </button>

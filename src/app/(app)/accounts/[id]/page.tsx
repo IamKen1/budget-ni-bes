@@ -8,7 +8,7 @@ import {
   getMonthlyAccountBalanceHistory,
   type SerializedTransaction,
 } from "@/lib/queries";
-import { manilaToday } from "@/lib/dates";
+import { manilaToday, manilaTodayISO } from "@/lib/dates";
 import { accountTypeLabel } from "@/lib/labels";
 import { accountColor } from "@/lib/account-colors";
 import { toggleArchiveAccount } from "@/lib/actions/accounts";
@@ -18,6 +18,7 @@ import { EditAccountName } from "@/components/EditAccountName";
 import { EditAccountTarget } from "@/components/EditAccountTarget";
 import { ArchiveToggleButton } from "@/components/ArchiveToggleButton";
 import { BalanceHistoryBars } from "@/components/wallet/BalanceHistoryBars";
+import { CheckBalance } from "@/components/wallet/CheckBalance";
 
 const ACTIVITY_LIMIT = 40;
 
@@ -62,7 +63,8 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
   let moneyIn = 0;
   let moneyOut = 0;
   for (const tx of transactions) {
-    if (tx.date < cutoff.start || tx.date > cutoff.end) continue;
+    // Balance adjustments only correct the balance; they aren't money in or out.
+    if (tx.isAdjustment || tx.date < cutoff.start || tx.date > cutoff.end) continue;
     const flow = flowFor(tx, id);
     if (flow > 0) moneyIn += flow;
     else moneyOut -= flow;
@@ -110,19 +112,29 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
         {months.length > 1 && <BalanceHistoryBars months={months} />}
         <div className="mt-3 grid grid-cols-2 gap-2">
           <div className="rounded-xl bg-white/12 px-3 py-2" style={{ backgroundColor: "rgba(255,255,255,0.12)" }}>
-            <p className="text-[11px] font-medium text-white/75">In · this cutoff</p>
+            <p className="text-[0.6875rem] font-medium text-white/75">In · this cutoff</p>
             <p className="text-base font-semibold tabular-nums">
               +<MaskableAmount value={moneyIn} />
             </p>
           </div>
           <div className="rounded-xl px-3 py-2" style={{ backgroundColor: "rgba(255,255,255,0.12)" }}>
-            <p className="text-[11px] font-medium text-white/75">Out · this cutoff</p>
+            <p className="text-[0.6875rem] font-medium text-white/75">Out · this cutoff</p>
             <p className="text-base font-semibold tabular-nums">
               −<MaskableAmount value={moneyOut} />
             </p>
           </div>
         </div>
       </header>
+
+      {!account.archived && (
+        <CheckBalance
+          accountId={id}
+          accountName={account.name}
+          lastCheckedLabel={
+            account.lastCheckedAt ? dayjs(manilaTodayISO(account.lastCheckedAt)).format("MMM D, YYYY") : null
+          }
+        />
+      )}
 
       {!account.archived && (
         <div className="grid grid-cols-3 gap-2 px-4">
@@ -136,7 +148,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
         <div className="flex flex-col rounded-2xl border border-zinc-200 bg-white p-2 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
           {groups.map((group) => (
             <div key={group.label}>
-              <p className="px-2 pb-0.5 pt-2 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+              <p className="px-2 pb-0.5 pt-2 text-[0.625rem] font-bold uppercase tracking-wider text-zinc-400">
                 {group.label}
               </p>
               {group.items.map((tx) => (
@@ -191,7 +203,7 @@ function ActionLink({ href, label, icon }: { href: string; label: string; icon: 
       href={href}
       className="flex flex-col items-center gap-1 rounded-2xl border border-zinc-200 bg-white py-2.5 text-xs font-semibold shadow-sm transition active:scale-[0.98] dark:border-zinc-800 dark:bg-zinc-900"
     >
-      <svg viewBox="0 0 24 24" fill="none" className="h-[18px] w-[18px]">
+      <svg viewBox="0 0 24 24" fill="none" className="h-[1.125rem] w-[1.125rem]">
         <path d={icon} stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
       </svg>
       {label}

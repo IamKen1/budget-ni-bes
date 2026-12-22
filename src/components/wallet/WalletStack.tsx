@@ -66,7 +66,7 @@ function CardHeader({ account, selected }: { account: WalletAccount; selected?: 
       <span className="flex min-w-0 items-center gap-2">
         <span className="truncate text-sm font-semibold">{account.name}</span>
         <span
-          className={`shrink-0 rounded px-1 py-px text-[9px] font-bold tracking-wider ${
+          className={`shrink-0 rounded px-1 py-px text-[0.5625rem] font-bold tracking-wider ${
             selected ? "bg-white text-zinc-900" : "border border-white/35 text-white/75"
           }`}
         >
@@ -106,8 +106,6 @@ function ExtraMoneyCard({
   totalBalance,
   perDay,
   periodEndLabel,
-  spendingAccountNames,
-  spendingTarget = 0,
 }: Props) {
   const { visible } = useBalanceVisibility();
   const reserved = Math.max(0, Math.min(categoryRemaining, spendingBalance));
@@ -125,7 +123,7 @@ function ExtraMoneyCard({
               <Link
                 key={v}
                 href={`/?view=${v}`}
-                className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                className={`rounded-full px-2.5 py-1 text-[0.6875rem] font-semibold transition ${
                   view === v
                     ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
                     : "text-zinc-500 dark:text-zinc-400"
@@ -173,7 +171,7 @@ function ExtraMoneyCard({
             )}
             {!visible && <span className="h-full flex-1 rounded-[3px] bg-zinc-200 dark:bg-zinc-700" />}
           </div>
-          <div className="mt-1.5 flex justify-between gap-2 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+          <div className="mt-1.5 flex justify-between gap-2 text-[0.6875rem] font-medium text-zinc-500 dark:text-zinc-400">
             <span className="flex items-center gap-1.5">
               <i className="h-2 w-2 rounded-sm bg-zinc-900 dark:bg-zinc-200" />
               Reserved for budgets <MaskableAmount value={reserved} />
@@ -185,15 +183,6 @@ function ExtraMoneyCard({
           </div>
         </>
       )}
-
-      <p className="mt-1.5 text-[11px] text-zinc-400">
-        Spending money ({spendingAccountNames.join(" + ")}): <MaskableAmount value={spendingBalance} />
-        {spendingTarget > 0 && (
-          <>
-            {" "}of <MaskableAmount value={spendingTarget} /> target
-          </>
-        )}
-      </p>
 
       <div className="mt-2.5 flex items-center justify-between border-t border-zinc-100 pt-2.5 text-xs dark:border-zinc-800">
         <span className="text-zinc-500 dark:text-zinc-400">

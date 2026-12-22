@@ -47,7 +47,7 @@ export function DesktopTransactionPanel({
       <div className="flex flex-col gap-3">
         {Array.from(groups.entries()).map(([date, txs]) => (
           <section key={date}>
-            <h2 className="pb-1 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+            <h2 className="pb-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-zinc-400">
               {date}
             </h2>
             <div className="flex flex-col gap-0.5 rounded-xl border border-zinc-200 bg-white p-1.5 dark:border-zinc-800 dark:bg-zinc-900">

@@ -406,7 +406,7 @@ function EditForm({
               Clear
             </button>
           </div>
-          <p className="px-1 pt-1 text-[11px] text-zinc-400">
+          <p className="px-1 pt-1 text-[0.6875rem] text-zinc-400">
             Date stays the same for the real record — this only changes which cutoff/month it’s counted in (e.g. salary landing on the last day of a cutoff but meant to fund the next one).
           </p>
         </Field>

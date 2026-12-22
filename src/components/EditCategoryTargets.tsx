@@ -76,7 +76,7 @@ export function EditCategoryTargets({
       <input type="hidden" name="id" value={categoryId} />
 
       <div className="grid grid-cols-2 gap-2">
-        <label className="flex flex-col gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+        <label className="flex flex-col gap-1 text-[0.6875rem] font-medium text-zinc-500 dark:text-zinc-400">
           Monthly target
           <input
             type="number"
@@ -93,7 +93,7 @@ export function EditCategoryTargets({
         </label>
 
         {hasCutoff && (
-          <label className="flex flex-col gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+          <label className="flex flex-col gap-1 text-[0.6875rem] font-medium text-zinc-500 dark:text-zinc-400">
             1–15 cutoff
             <input
               type="number"
@@ -109,7 +109,7 @@ export function EditCategoryTargets({
         )}
 
         {showGoal && (
-          <label className="flex flex-col gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+          <label className="flex flex-col gap-1 text-[0.6875rem] font-medium text-zinc-500 dark:text-zinc-400">
             Overall goal
             <input
               type="number"
@@ -126,7 +126,7 @@ export function EditCategoryTargets({
       {!showGoal && <input type="hidden" name="goalTarget" value="0" />}
 
       {hasCutoff && (
-        <p className="-mt-1 text-[11px] text-zinc-400">
+        <p className="-mt-1 text-[0.6875rem] text-zinc-400">
           16–end cutoff gets the rest: <span className="font-medium">{formatMoney(secondHalf)}</span>
         </p>
       )}
@@ -142,7 +142,7 @@ export function EditCategoryTargets({
           {committed && <input type="hidden" name="isCommittedSpend" value="true" />}
           <span>
             <span className="font-medium">Committed spend</span>
-            <span className="block text-[11px] text-zinc-400">
+            <span className="block text-[0.6875rem] text-zinc-400">
               Guaranteed future expense (like Baon) — subtracted from Bes AI&apos;s float money, same as an
               unpaid loan.
             </span>

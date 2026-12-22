@@ -38,12 +38,12 @@ export function EarlySalaryPrompt({ suggestion }: { suggestion: EarlySalarySugge
 
   return (
     <div className="rounded-[20px] bg-zinc-900 p-4 text-white dark:bg-zinc-800">
-      <p className="text-[10.5px] font-bold tracking-widest text-emerald-300">SALARY CAME IN EARLY?</p>
+      <p className="text-[0.65625rem] font-bold tracking-widest text-emerald-300">SALARY CAME IN EARLY?</p>
       <p className="mt-1.5 text-base font-bold leading-snug">
         <MaskableAmount value={suggestion.amount} /> salary landed in {suggestion.accountNames.join(" & ")}{" "}
         {suggestion.dateLabel}.
       </p>
-      <p className="mt-1 text-[13px] leading-relaxed text-zinc-300">
+      <p className="mt-1 text-[0.8125rem] leading-relaxed text-zinc-300">
         That’s {suggestion.daysEarly} {suggestion.daysEarly === 1 ? "day" : "days"} before the usual start. Start{" "}
         <b className="text-white">{next}</b> {suggestion.dateLabel} so this salary and everything spent from then on
         counts toward the new cutoff?
@@ -79,7 +79,7 @@ export function EarlySalaryPrompt({ suggestion }: { suggestion: EarlySalarySugge
           Not yet
         </button>
       </div>
-      <p className="mt-2.5 text-center text-[11px] text-zinc-400">
+      <p className="mt-2.5 text-center text-[0.6875rem] text-zinc-400">
         Different date, or need to undo?{" "}
         <Link href="/settings#cutoff" className="font-semibold text-zinc-200 underline underline-offset-2">
           Settings › Cutoff

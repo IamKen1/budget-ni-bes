@@ -45,7 +45,7 @@ export function CashFlow({ months }: { months: ReportMonth[] }) {
           </div>
           <div className="mt-1.5 flex gap-2 lg:gap-4">
             {months.map((m) => (
-              <span key={m.key} className="flex-1 text-center text-[10px] text-zinc-400">
+              <span key={m.key} className="flex-1 text-center text-[0.625rem] text-zinc-400">
                 {m.shortLabel}
                 {!m.complete && "*"}
               </span>
@@ -55,7 +55,7 @@ export function CashFlow({ months }: { months: ReportMonth[] }) {
             {FLOW.map((f) => (
               <LegendItem key={f.key} color={f.color} label={f.label} />
             ))}
-            <span className="text-[11px] text-zinc-400">* month in progress</span>
+            <span className="text-[0.6875rem] text-zinc-400">* month in progress</span>
           </div>
 
           {/* Table view — the exact numbers behind the chart */}
@@ -98,7 +98,7 @@ export function CashFlow({ months }: { months: ReportMonth[] }) {
               </tbody>
             </table>
           </div>
-          <p className="mt-2 text-[11px] text-zinc-400">
+          <p className="mt-2 text-[0.6875rem] text-zinc-400">
             Left over = income − expenses − savings. Negative means that month was covered by money from before.
           </p>
         </>

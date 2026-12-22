@@ -134,6 +134,9 @@ export default async function DashboardPage({
   const nextPayment = dueThisPeriod.length === 0 ? unpaid[0] : undefined;
 
   const recentByDay = groupByDay(recent);
+  // "December 16-31" -> "Dec 16–31" (period.start is a UTC instant, so formatting
+  // it here could land on the previous day; the label is already right).
+  const shortPeriodLabel = period.label.replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]+/g, "$1").replace("-", "–");
 
   return (
     <>
@@ -163,14 +166,13 @@ export default async function DashboardPage({
       />
     </div>
     <div className="flex flex-col gap-6 pb-4 lg:hidden">
-      <header className="flex items-center justify-between gap-2 pt-2">
+      <header className="flex items-center justify-between gap-2 pt-1">
         <div className="min-w-0">
-          <h1 className="truncate text-lg font-semibold tracking-tight">{period.label.replace("-", "–")}</h1>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          <h1 className="truncate text-[1.3125rem] font-extrabold tracking-tight">{shortPeriodLabel}</h1>
+          <p className="whitespace-nowrap text-xs text-zinc-500 dark:text-zinc-400">
             <span className="font-semibold text-zinc-900 dark:text-zinc-100">
               {daysLeft} {daysLeft === 1 ? "day" : "days"} left
-            </span>{" "}
-            {view === "month" ? "this month" : "in this cutoff"}
+            </span>
             {view === "cutoff" && (
               <>
                 {" · "}
@@ -236,7 +238,7 @@ export default async function DashboardPage({
         spendingTarget={spendingTarget}
       />
       <StickyPeriodBar
-        label={period.label.replace("-", "–")}
+        label={shortPeriodLabel}
         daysLeftText={`${daysLeft} ${daysLeft === 1 ? "day" : "days"} left`}
         extraMoney={extraMoney}
       />
@@ -275,7 +277,7 @@ export default async function DashboardPage({
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{p.payee}</p>
                     <p
-                      className={`text-[11px] font-medium ${
+                      className={`text-[0.6875rem] font-medium ${
                         overdue
                           ? "text-red-500"
                           : soon
@@ -311,7 +313,7 @@ export default async function DashboardPage({
                     <p className="text-sm font-medium">
                       {overCategories.length} {overCategories.length === 1 ? "category" : "categories"} over budget
                     </p>
-                    <p className="truncate text-[11px] font-medium text-red-500">
+                    <p className="truncate text-[0.6875rem] font-medium text-red-500">
                       {overCategories.map((c) => c.name).join(", ")} · <MaskableAmount value={totalOver} /> over
                     </p>
                   </div>
@@ -363,7 +365,7 @@ export default async function DashboardPage({
           className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white px-4 py-3 shadow-sm transition active:scale-[0.99] dark:border-zinc-800 dark:bg-zinc-900"
         >
           <div className="min-w-0">
-            <p className="text-[11px] font-medium text-zinc-400">Next payment</p>
+            <p className="text-[0.6875rem] font-medium text-zinc-400">Next payment</p>
             <p className="truncate text-sm font-medium">
               {nextPayment.payee} · {dayjs(nextPayment.dueDate).format("MMM D")}
             </p>
@@ -379,7 +381,7 @@ export default async function DashboardPage({
         <div className="flex flex-col rounded-2xl border border-zinc-200 bg-white p-2 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
           {recentByDay.map((group) => (
             <div key={group.label}>
-              <p className="px-2 pb-0.5 pt-2 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+              <p className="px-2 pb-0.5 pt-2 text-[0.625rem] font-bold uppercase tracking-wider text-zinc-400">
                 {group.label}
               </p>
               {group.items.map((tx) => (
@@ -398,7 +400,7 @@ export default async function DashboardPage({
           <details className="group border-b border-zinc-100 dark:border-zinc-800">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3">
               <span className="shrink-0 whitespace-nowrap text-sm font-medium">Spending by Person</span>
-              <span className="min-w-0 truncate text-right text-[11px] text-zinc-400">
+              <span className="min-w-0 truncate text-right text-[0.6875rem] text-zinc-400">
                 {(["JENNA", "KENNETH", "SHARED"] as const)
                   .map((p) => `${personLabel[p]} ${Math.round((personSpend[p] / totalPersonSpend) * 100)}%`)
                   .join(" · ")}{" "}
@@ -426,7 +428,7 @@ export default async function DashboardPage({
         <details className="group">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3">
             <span className="text-sm font-medium">Savings Goals</span>
-            <span className="text-[11px] text-zinc-400">
+            <span className="text-[0.6875rem] text-zinc-400">
               {savingsCategories.length > 0 ? `${savingsCategories.length} funds` : "None yet"}{" "}
               <span className="inline-block transition group-open:rotate-180">▾</span>
             </span>

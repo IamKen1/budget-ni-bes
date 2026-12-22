@@ -65,6 +65,10 @@ model Account {
   /// dated in). 0 = account started at zero.
   openingBalance Decimal @default(0) @db.Decimal(12, 2)
 
+  /// When someone last confirmed the app balance matches the real bank/e-wallet
+  /// balance (Check balance on the account page). null = never checked.
+  lastCheckedAt DateTime?
+
   transactions Transaction[] @relation("AccountTransactions")
   transfersTo  Transaction[] @relation("TransferDestination")
   loanPayments LoanPayment[]
@@ -135,6 +139,11 @@ model Transaction {
   /// spending. `date` stays the real, accurate date (so it keeps matching the sheet
   /// for reconciliation) — null means "same as date", the common case.
   periodOverride DateTime?
+
+  /// True for a "Balance adjustment" posted by Check balance to make the app match
+  /// the real balance. It moves the account balance but is not real income or
+  /// spending, so reports, budgets and period totals skip it.
+  isAdjustment Boolean @default(false)
 
   toAccountId String?
   toAccount   Account? @relation("TransferDestination", fields: [toAccountId], references: [id])

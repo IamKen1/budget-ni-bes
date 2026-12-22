@@ -19,13 +19,13 @@ export function SpendingPatterns({
     <Card title="Spending habits" subtitle="When the money goes out">
       <div className="grid grid-cols-2 gap-3">
         <div className="rounded-xl bg-zinc-50 p-3 dark:bg-zinc-950/60">
-          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Average per day</p>
+          <p className="text-[0.6875rem] text-zinc-500 dark:text-zinc-400">Average per day</p>
           <p className="mt-0.5 text-base font-semibold tabular-nums">
             <Money value={avgDaily} />
           </p>
         </div>
         <div className="rounded-xl bg-zinc-50 p-3 dark:bg-zinc-950/60">
-          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Spent in first 3 days of a cutoff</p>
+          <p className="text-[0.6875rem] text-zinc-500 dark:text-zinc-400">Spent in first 3 days of a cutoff</p>
           <p
             className={`mt-0.5 text-base font-semibold tabular-nums ${
               frontLoading && frontLoading.share >= 0.4 ? "text-amber-600 dark:text-amber-400" : ""
@@ -34,14 +34,14 @@ export function SpendingPatterns({
             {frontLoading ? percent(frontLoading.share) : "—"}
           </p>
           {frontLoading && (
-            <p className="text-[10px] text-zinc-400">
+            <p className="text-[0.625rem] text-zinc-400">
               avg of {frontLoading.cutoffs} cutoffs · 3 of ~15 days ≈ 20% is even pace
             </p>
           )}
         </div>
       </div>
 
-      <p className="mb-2 mt-4 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">By day of the week</p>
+      <p className="mb-2 mt-4 text-[0.6875rem] font-medium text-zinc-500 dark:text-zinc-400">By day of the week</p>
       {total === 0 ? (
         <Empty>No expenses in this period.</Empty>
       ) : (
@@ -82,10 +82,10 @@ export function TopExpenses({ items }: { items: ExpenseItem[] }) {
         <ol className="flex flex-col divide-y divide-zinc-100 dark:divide-zinc-800">
           {items.map((e, i) => (
             <li key={e.id} className="flex items-center gap-3 py-2 first:pt-0 last:pb-0">
-              <span className="w-4 shrink-0 text-right text-[11px] font-semibold text-zinc-400">{i + 1}</span>
+              <span className="w-4 shrink-0 text-right text-[0.6875rem] font-semibold text-zinc-400">{i + 1}</span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm">{e.note || e.category || "Expense"}</p>
-                <p className="truncate text-[11px] text-zinc-400">
+                <p className="truncate text-[0.6875rem] text-zinc-400">
                   {dayjs(e.date).format("MMM D")} · {e.category ?? "No category"}
                 </p>
               </div>
@@ -109,12 +109,12 @@ export function FrequentExpenses({ items }: { items: FrequentExpense[] }) {
         <ul className="flex flex-col divide-y divide-zinc-100 dark:divide-zinc-800">
           {items.map((f) => (
             <li key={f.note} className="flex items-center gap-3 py-2 first:pt-0 last:pb-0">
-              <span className="flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full bg-zinc-100 px-1.5 text-[11px] font-semibold tabular-nums text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+              <span className="flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full bg-zinc-100 px-1.5 text-[0.6875rem] font-semibold tabular-nums text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
                 {f.count}×
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm">{f.note}</p>
-                <p className="truncate text-[11px] text-zinc-400">
+                <p className="truncate text-[0.6875rem] text-zinc-400">
                   {f.category ?? "No category"} · avg <Money value={f.average} />
                 </p>
               </div>
@@ -143,13 +143,13 @@ export function SavingsReport({ funds }: { funds: SavingsFundReport[] }) {
         <>
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="rounded-xl bg-zinc-50 p-2.5 dark:bg-zinc-950/60">
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Put in</p>
+              <p className="text-[0.6875rem] text-zinc-500 dark:text-zinc-400">Put in</p>
               <p className="text-sm font-semibold tabular-nums">
                 <Money value={deposits} />
               </p>
             </div>
             <div className="rounded-xl bg-zinc-50 p-2.5 dark:bg-zinc-950/60">
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Taken out</p>
+              <p className="text-[0.6875rem] text-zinc-500 dark:text-zinc-400">Taken out</p>
               <p
                 className={`text-sm font-semibold tabular-nums ${
                   withdrawals > 0 ? "text-amber-600 dark:text-amber-400" : ""
@@ -159,7 +159,7 @@ export function SavingsReport({ funds }: { funds: SavingsFundReport[] }) {
               </p>
             </div>
             <div className="rounded-xl bg-zinc-50 p-2.5 dark:bg-zinc-950/60">
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Net</p>
+              <p className="text-[0.6875rem] text-zinc-500 dark:text-zinc-400">Net</p>
               <p className="text-sm font-semibold tabular-nums">
                 <Money value={deposits - withdrawals} />
               </p>
@@ -187,7 +187,7 @@ export function SavingsReport({ funds }: { funds: SavingsFundReport[] }) {
                       <div className={`h-full rounded-full ${SERIES.aqua.bg}`} style={{ width: `${goalPct * 100}%` }} />
                     </div>
                   )}
-                  <p className="mt-1 text-[11px] text-zinc-400">
+                  <p className="mt-1 text-[0.6875rem] text-zinc-400">
                     +<Money value={f.deposits} /> in
                     {f.withdrawalCount > 0 && (
                       <span className="text-amber-600 dark:text-amber-400">
@@ -224,13 +224,13 @@ export function LoansReport({ loans }: { loans: LoanReport }) {
         <>
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="rounded-xl bg-zinc-50 p-2.5 dark:bg-zinc-950/60">
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Paid</p>
+              <p className="text-[0.6875rem] text-zinc-500 dark:text-zinc-400">Paid</p>
               <p className="text-sm font-semibold tabular-nums">
                 {loans.paidCount} / {loans.dueCount}
               </p>
             </div>
             <div className="rounded-xl bg-zinc-50 p-2.5 dark:bg-zinc-950/60">
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Paid late</p>
+              <p className="text-[0.6875rem] text-zinc-500 dark:text-zinc-400">Paid late</p>
               <p
                 className={`text-sm font-semibold tabular-nums ${
                   loans.paidLateCount > 0 ? "text-amber-600 dark:text-amber-400" : ""
@@ -240,7 +240,7 @@ export function LoansReport({ loans }: { loans: LoanReport }) {
               </p>
             </div>
             <div className="rounded-xl bg-zinc-50 p-2.5 dark:bg-zinc-950/60">
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Overdue</p>
+              <p className="text-[0.6875rem] text-zinc-500 dark:text-zinc-400">Overdue</p>
               <p
                 className={`text-sm font-semibold tabular-nums ${
                   loans.overdue.length > 0 ? "text-red-600 dark:text-red-400" : ""

@@ -4,7 +4,10 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { recordActivity } from "@/lib/actions/activity";
-import { accountSnapshot } from "@/lib/activity-snapshots";
+import { accountSnapshot, transactionSnapshot } from "@/lib/activity-snapshots";
+import { getAccountsWithBalances } from "@/lib/queries";
+import { manilaToday } from "@/lib/dates";
+import { formatMoney } from "@/lib/format";
 
 const accountSchema = z.object({
   name: z.string().trim().min(1, "Enter an account name.").max(60, "Account name is too long."),
@@ -218,4 +221,69 @@ export async function updateAccountTarget(formData: FormData) {
   revalidatePath("/", "layout");
 
   return { activityId: activity.id };
+}
+
+export type BalanceCheckResult =
+  | { status: "match"; appBalance: number }
+  | { status: "mismatch"; appBalance: number; difference: number }
+  | { status: "adjusted"; appBalance: number; difference: number; activityId: string }
+  | { status: "error"; message: string };
+
+/** Check balance: compares the real balance someone typed in (from the bank or
+ * e-wallet app) with the app's own balance for this account. The app balance is
+ * recomputed here, never taken from the client.
+ *
+ * - Match: records the check date.
+ * - Mismatch with `adjust` false: changes nothing and reports the difference.
+ * - Mismatch with `adjust` true: posts a "Balance adjustment" (INCOME if the real
+ *   balance is higher, EXPENSE if lower, no category, isAdjustment so reports and
+ *   budgets skip it) and records the check date. */
+export async function checkAccountBalance(
+  accountId: string,
+  realBalance: number,
+  adjust: boolean
+): Promise<BalanceCheckResult> {
+  if (!Number.isFinite(realBalance)) return { status: "error", message: "Enter the balance as a number." };
+  const real = Math.round(realBalance * 100) / 100;
+
+  const accounts = await getAccountsWithBalances();
+  const account = accounts.find((a) => a.id === accountId);
+  if (!account) return { status: "error", message: "That account no longer exists, or it is archived." };
+
+  const appBalance = Math.round(account.balance * 100) / 100;
+  const difference = Math.round((real - appBalance) * 100) / 100;
+  const checkedAt = new Date();
+
+  if (difference === 0) {
+    await prisma.account.update({ where: { id: accountId }, data: { lastCheckedAt: checkedAt } });
+    revalidatePath("/", "layout");
+    return { status: "match", appBalance };
+  }
+  if (!adjust) return { status: "mismatch", appBalance, difference };
+
+  const [tx] = await prisma.$transaction([
+    prisma.transaction.create({
+      data: {
+        date: manilaToday(),
+        entryType: difference > 0 ? "INCOME" : "EXPENSE",
+        amount: Math.abs(difference),
+        person: "SHARED",
+        particulars: "Balance adjustment",
+        accountId,
+        isAdjustment: true,
+      },
+    }),
+    prisma.account.update({ where: { id: accountId }, data: { lastCheckedAt: checkedAt } }),
+  ]);
+
+  const activity = await recordActivity({
+    entity: "TRANSACTION",
+    action: "CREATE",
+    entityId: tx.id,
+    summary: `Adjusted ${account.name} balance by ${difference > 0 ? "+" : "−"}${formatMoney(Math.abs(difference))}`,
+    after: transactionSnapshot(tx),
+  });
+
+  revalidatePath("/", "layout");
+  return { status: "adjusted", appBalance, difference, activityId: activity.id };
 }

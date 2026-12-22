@@ -118,7 +118,7 @@ export function DesktopWalletColumn({
         spendingAccountNames={spendingAccountNames}
         spendingTarget={spendingTarget}
       />
-      <p className="-mt-2 text-center text-[11px] text-zinc-400">Click a card to show only that account’s transactions</p>
+      <p className="-mt-2 text-center text-[0.6875rem] text-zinc-400">Click a card to show only that account’s transactions</p>
 
       {(unpaid.length > 0 || overCategories.length > 0) && (
         <section>
@@ -144,7 +144,7 @@ export function DesktopWalletColumn({
                 <li key={p.id} className="flex items-center gap-3 border-b border-zinc-100 px-3.5 py-2.5 last:border-b-0 dark:border-zinc-800">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{p.payee}</p>
-                    <p className={`text-[11px] font-medium ${tone}`}>{when}</p>
+                    <p className={`text-[0.6875rem] font-medium ${tone}`}>{when}</p>
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">
                     <MaskableAmount value={p.amount} className="text-sm font-semibold" />
@@ -162,7 +162,7 @@ export function DesktopWalletColumn({
                   <p className="text-sm font-medium">
                     {overCategories.length} {overCategories.length === 1 ? "category" : "categories"} over budget
                   </p>
-                  <p className="truncate text-[11px] font-medium text-red-600 dark:text-red-400">
+                  <p className="truncate text-[0.6875rem] font-medium text-red-600 dark:text-red-400">
                     {overCategories.map((c) => c.name).join(", ")}
                   </p>
                 </div>

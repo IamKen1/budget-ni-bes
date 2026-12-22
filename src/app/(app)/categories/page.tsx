@@ -25,7 +25,7 @@ function SectionCard({ children }: { children: ReactNode }) {
 function GroupLabel({ children, divider }: { children: ReactNode; divider?: boolean }) {
   return (
     <li
-      className={`px-4 pt-2.5 text-[10px] font-bold uppercase tracking-wider text-zinc-400 ${
+      className={`px-4 pt-2.5 text-[0.625rem] font-bold uppercase tracking-wider text-zinc-400 ${
         divider ? "border-t border-zinc-100 dark:border-zinc-800" : ""
       }`}
     >
@@ -96,7 +96,7 @@ export default async function CategoriesPage({
               {daysLeft} {daysLeft === 1 ? "day" : "days"} left
             </span>
           </p>
-          <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-semibold">
+          <div className="mt-2 flex flex-wrap gap-1.5 text-[0.6875rem] font-semibold">
             {overCount > 0 && (
               <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-red-600 dark:bg-red-950 dark:text-red-400">
                 {overCount} over
@@ -213,7 +213,7 @@ export default async function CategoriesPage({
               >
                 <span className="truncate text-sm text-zinc-500 dark:text-zinc-400">
                   {c.name}
-                  <span className="ml-1.5 text-[11px] text-zinc-400">
+                  <span className="ml-1.5 text-[0.6875rem] text-zinc-400">
                     {c.kind === "SAVINGS" ? "Savings" : "Expense"}
                   </span>
                 </span>

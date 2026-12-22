@@ -28,6 +28,17 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+/* Phones: scale the whole layout with the screen width so it looks the same on
+   every phone, designed at 390px wide = 16px. Tailwind sizes text and spacing in
+   rem, so everything follows this. Narrow screens, a bigger "Display size", or
+   OS font scaling (which Chrome applies as page zoom) all shrink the CSS width,
+   and this shrinks the root size to match instead of letting things wrap. */
+@media (max-width: 1023.98px) {
+  html {
+    font-size: clamp(9px, calc(100vw / 24.375), 18px);
+  }
+}
+
 body {
   background: var(--background);
   color: var(--foreground);

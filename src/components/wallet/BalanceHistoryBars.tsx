@@ -19,7 +19,7 @@ export function BalanceHistoryBars({ months }: { months: { label: string; value:
               className={`w-full rounded-t-[5px] rounded-b-[2px] ${last ? "bg-white" : "bg-white/30"} ${m.value < 0 && visible ? "opacity-60" : ""}`}
               style={{ height: `calc(${pct}% - 14px)` }}
             />
-            <span className="text-[9.5px] font-semibold text-white/70">{last ? "Now" : m.label}</span>
+            <span className="text-[0.59375rem] font-semibold text-white/70">{last ? "Now" : m.label}</span>
           </div>
         );
       })}

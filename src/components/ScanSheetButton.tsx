@@ -86,7 +86,7 @@ export function ScanSheetButton() {
               <p className="px-1 pb-1 text-xs font-semibold text-amber-700 dark:text-amber-400">
                 Possible transfers — verify manually ({result.possibleTransfers.length})
               </p>
-              <p className="px-1 pb-2 text-[11px] text-amber-700/80 dark:text-amber-400/70">
+              <p className="px-1 pb-2 text-[0.6875rem] text-amber-700/80 dark:text-amber-400/70">
                 These look like Maribank ↔ Cash on Hand transfers already recorded here under a different amount
                 grouping. No one-tap logging for these — check Transfers before adding anything, to avoid
                 double-counting.
@@ -187,7 +187,7 @@ function ScanRowItem({
         <span className="font-semibold">{formatMoney(row.amount)}</span>
         {canLog &&
           (logged ? (
-            <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">Logged</span>
+            <span className="text-[0.6875rem] font-medium text-emerald-600 dark:text-emerald-400">Logged</span>
           ) : (
             <button
               type="button"
@@ -202,7 +202,7 @@ function ScanRowItem({
                   }
                 });
               }}
-              className="rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white transition active:scale-95 disabled:opacity-50"
+              className="rounded-full bg-emerald-600 px-2.5 py-1 text-[0.6875rem] font-semibold text-white transition active:scale-95 disabled:opacity-50"
             >
               {isPending ? "…" : "Log this"}
             </button>

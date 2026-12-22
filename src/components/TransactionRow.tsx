@@ -59,8 +59,13 @@ export function TransactionRow({
       <div className="min-w-0">
         <p className="flex items-center gap-1.5 truncate text-sm font-medium">
           <span className="truncate">{title}</span>
+          {transaction.isAdjustment && (
+            <span className="flex-shrink-0 rounded-full bg-sky-100 px-1.5 py-0.5 text-[0.5625rem] font-semibold text-sky-700 dark:bg-sky-950/40 dark:text-sky-400">
+              Adjustment
+            </span>
+          )}
           {transaction.entryType === "SAVINGS_WITHDRAW" && (
-            <span className="flex-shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700 dark:bg-amber-950/40 dark:text-amber-400">
+            <span className="flex-shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[0.5625rem] font-semibold text-amber-700 dark:bg-amber-950/40 dark:text-amber-400">
               Savings Withdrawn
             </span>
           )}
@@ -75,7 +80,7 @@ export function TransactionRow({
           {formatMoney(transaction.amount)}
         </p>
         {transaction.runningBalance !== undefined && (
-          <p className="text-[11px] text-zinc-400">
+          <p className="text-[0.6875rem] text-zinc-400">
             Bal: {visible ? formatMoney(transaction.runningBalance) : "₱ • • •"}
           </p>
         )}

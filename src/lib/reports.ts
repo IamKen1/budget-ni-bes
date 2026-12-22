@@ -260,6 +260,7 @@ export async function getReportData(range: ReportRange): Promise<ReportData> {
     prisma.transaction.findMany({
       where: {
         entryType: { not: "TRANSFER" },
+        isAdjustment: false,
         OR: [
           { date: { gte: fetchStart.toDate(), lte: todayEnd.toDate() } },
           { periodOverride: { gte: fetchStart.toDate(), lte: todayEnd.toDate() } },
