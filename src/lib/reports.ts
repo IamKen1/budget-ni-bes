@@ -25,6 +25,17 @@ function toNumber(value: unknown): number {
     : Number(value);
 }
 
+/**
+ * Savings funds that are really pass-through money, not savings — e.g. "CC for
+ * payment" is filled and emptied every month to pay the credit card. Counting
+ * them made the savings rate negative and every card payment look like
+ * "tapping savings", so Reports leaves them out entirely. Matched by name
+ * (case-insensitive), like SPENDING_ACCOUNT_NAMES in queries.ts.
+ */
+export const PASS_THROUGH_SAVINGS_FUNDS = ["CC for payment"];
+const isPassThrough = (name: string) =>
+  PASS_THROUGH_SAVINGS_FUNDS.some((n) => n.toLowerCase() === name.trim().toLowerCase());
+
 /** Share of a target at which a cutoff counts as "near the limit" (matches the Categories page). */
 const NEAR_RATIO = 0.85;
 /** "First days of a cutoff" window for the front-loading check. */
@@ -299,6 +310,7 @@ export async function getReportData(range: ReportRange): Promise<ReportData> {
   /** Every expense fetched, even before the selected range — for the period comparisons. */
   const allExpenses: ExpenseItem[] = [];
   const savingsRange = new Map<string, { deposits: number; withdrawals: number; withdrawalCount: number }>();
+  const passThroughIds = new Set(categories.filter((c) => c.kind === "SAVINGS" && isPassThrough(c.name)).map((c) => c.id));
 
   for (const tx of transactions) {
     const effective = dayjs(tx.periodOverride ?? tx.date);
@@ -312,7 +324,11 @@ export async function getReportData(range: ReportRange): Promise<ReportData> {
       if (tx.isSalaryIncome) month.salary += amount;
     }
 
-    if ((tx.entryType === "SAVINGS_DEPOSIT" || tx.entryType === "SAVINGS_WITHDRAW") && month) {
+    if (
+      (tx.entryType === "SAVINGS_DEPOSIT" || tx.entryType === "SAVINGS_WITHDRAW") &&
+      month &&
+      !(tx.categoryId && passThroughIds.has(tx.categoryId))
+    ) {
       const deposit = tx.entryType === "SAVINGS_DEPOSIT";
       if (deposit) month.savingsIn += amount;
       else month.savingsOut += amount;
@@ -518,7 +534,7 @@ export async function getReportData(range: ReportRange): Promise<ReportData> {
     balances.set(row.categoryId, (balances.get(row.categoryId) ?? 0) + (row.entryType === "SAVINGS_DEPOSIT" ? amt : -amt));
   }
   const savings: SavingsFundReport[] = categories
-    .filter((c) => c.kind === "SAVINGS" && (!c.archived || savingsRange.has(c.id)))
+    .filter((c) => c.kind === "SAVINGS" && !passThroughIds.has(c.id) && (!c.archived || savingsRange.has(c.id)))
     .map((c) => {
       const r = savingsRange.get(c.id) ?? { deposits: 0, withdrawals: 0, withdrawalCount: 0 };
       return {

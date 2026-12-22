@@ -1,6 +1,7 @@
 import dayjs from "dayjs";
 import Link from "next/link";
 import type { ExpenseItem, FrequentExpense, LoanReport, ReportData, SavingsFundReport } from "@/lib/reports";
+import { PASS_THROUGH_SAVINGS_FUNDS } from "@/lib/reports";
 import { Card, Empty, Money, SERIES, Tip, percent } from "@/components/reports/ui";
 
 export function SpendingPatterns({
@@ -132,7 +133,10 @@ export function SavingsReport({ funds }: { funds: SavingsFundReport[] }) {
   const deposits = funds.reduce((s, f) => s + f.deposits, 0);
   const withdrawals = funds.reduce((s, f) => s + f.withdrawals, 0);
   return (
-    <Card title="Savings discipline" subtitle="Deposits vs withdrawals in this period">
+    <Card
+      title="Savings discipline"
+      subtitle={`Deposits vs withdrawals in this period · excludes ${PASS_THROUGH_SAVINGS_FUNDS.join(", ")}`}
+    >
       {funds.length === 0 ? (
         <Empty>No savings funds yet.</Empty>
       ) : (
