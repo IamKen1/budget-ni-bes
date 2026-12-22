@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { formatDateFull } from "@/lib/format";
 import { DeletableTransactionRow } from "@/components/DeletableTransactionRow";
 import { LoggedToast } from "@/components/LoggedToast";
+import { CalendarView } from "@/components/history/CalendarView";
 
 export default async function TransactionsPage({
   searchParams,
@@ -16,9 +17,22 @@ export default async function TransactionsPage({
     from?: string;
     to?: string;
     label?: string;
+    view?: string;
+    month?: string;
+    day?: string;
   }>;
 }) {
-  const { logged, accountId, categoryId, entryType, from, to, label } = await searchParams;
+  const { logged, accountId, categoryId, entryType, from, to, label, view, month, day } = await searchParams;
+
+  if (view === "calendar") {
+    return (
+      <div className="flex flex-col gap-4 pb-4 lg:mx-auto lg:max-w-lg lg:px-4 lg:pt-6">
+        {logged && <LoggedToast activityId={logged} />}
+        <HistoryHeader view="calendar" />
+        <CalendarView month={month} day={day} />
+      </div>
+    );
+  }
 
   const [transactions, filterAccount, filterCategory] = await Promise.all([
     getAllTransactions({
@@ -45,12 +59,7 @@ export default async function TransactionsPage({
   return (
     <div className="flex flex-col gap-4 pb-4 lg:mx-auto lg:max-w-lg lg:px-4 lg:pt-6">
       {logged && <LoggedToast activityId={logged} />}
-      <header className="pt-2">
-        <h1 className="text-xl font-semibold tracking-tight">Transactions</h1>
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">
-          {transactions.length} total
-        </p>
-      </header>
+      <HistoryHeader view="list" count={transactions.length} />
 
       {filterLabel && (
         <div className="flex items-center justify-between rounded-xl bg-emerald-50 px-3 py-2 text-sm dark:bg-emerald-950/30">
@@ -82,5 +91,39 @@ export default async function TransactionsPage({
         </section>
       ))}
     </div>
+  );
+}
+
+function HistoryHeader({ view, count }: { view: "list" | "calendar"; count?: number }) {
+  return (
+    <header className="flex items-end justify-between gap-3 pt-2">
+      <div>
+        <h1 className="text-xl font-semibold tracking-tight">Transactions</h1>
+        <p className="text-sm text-zinc-500 dark:text-zinc-400">
+          {view === "list" ? `${count ?? 0} total` : "Daily spending, income and bills"}
+        </p>
+      </div>
+      <nav aria-label="History view" className="flex shrink-0 gap-0.5 rounded-full bg-zinc-100 p-0.5 dark:bg-zinc-900">
+        {(
+          [
+            { key: "list", label: "List", href: "/transactions" },
+            { key: "calendar", label: "Calendar", href: "/transactions?view=calendar" },
+          ] as const
+        ).map((t) => (
+          <Link
+            key={t.key}
+            href={t.href}
+            aria-current={view === t.key ? "page" : undefined}
+            className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+              view === t.key
+                ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                : "text-zinc-500 dark:text-zinc-400"
+            }`}
+          >
+            {t.label}
+          </Link>
+        ))}
+      </nav>
+    </header>
   );
 }

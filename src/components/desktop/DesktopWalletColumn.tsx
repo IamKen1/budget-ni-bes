@@ -174,6 +174,7 @@ export function DesktopWalletColumn({
 
       <div className="flex justify-between px-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
         <Link href="/accounts">Manage accounts ›</Link>
+        <Link href="/net-worth">Net worth ›</Link>
         <Link href="/accounts/history">Balance history ›</Link>
       </div>
     </aside>

@@ -711,3 +711,164 @@ export async function getLoanPaymentsByMonth(): Promise<LoanPaymentMonthGroup[]>
 
   return Array.from(groups.values());
 }
+
+// ---------------------------------------------------------------------------
+// Net worth
+// ---------------------------------------------------------------------------
+
+/** Day key (YYYY-MM-DD) of a date the forms saved as UTC midnight. */
+function dayKey(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+export type NetWorthDebt = {
+  payee: string;
+  remaining: number;
+  /** Due date (YYYY-MM-DD) of the payment that remaining balance was entered on. */
+  asOf: string;
+};
+
+/** What's still owed per loan as of `onOrBefore` (YYYY-MM-DD): for each payee, the
+ * remaining balance from its latest payment due on or before that day that has one
+ * entered. Payees with no remaining balance entered, or 0 left, aren't counted. */
+function debtsAsOf(
+  loans: { payee: string; dueDate: Date; remainingBalance: unknown }[],
+  onOrBefore: string
+): NetWorthDebt[] {
+  const latest = new Map<string, NetWorthDebt>();
+  for (const loan of loans) {
+    if (loan.remainingBalance === null || loan.remainingBalance === undefined) continue;
+    const due = dayKey(loan.dueDate);
+    if (due > onOrBefore) continue;
+    const prev = latest.get(loan.payee);
+    if (!prev || due >= prev.asOf) latest.set(loan.payee, { payee: loan.payee, remaining: toNumber(loan.remainingBalance), asOf: due });
+  }
+  return [...latest.values()].filter((d) => d.remaining > 0).sort((a, b) => b.remaining - a.remaining);
+}
+
+export type NetWorthMonth = { monthKey: string; label: string; assets: number; debts: number; netWorth: number };
+
+export async function getNetWorth(): Promise<{
+  assets: number;
+  debts: number;
+  netWorth: number;
+  accounts: (SerializedAccount & { balance: number })[];
+  debtList: NetWorthDebt[];
+  /** Oldest first; starts the month loan balances were first entered (so early
+   * months don't look richer only because no debts were tracked yet), at most 12. */
+  months: NetWorthMonth[];
+  debtsTrackedSince: string | null;
+}> {
+  const [accounts, history, loans] = await Promise.all([
+    getAccountsWithBalances(),
+    getMonthlyAccountBalanceHistory(),
+    prisma.loanPayment.findMany({
+      where: { remainingBalance: { not: null } },
+      select: { payee: true, dueDate: true, remainingBalance: true },
+      orderBy: { dueDate: "asc" },
+    }),
+  ]);
+
+  const today = dayKey(manilaToday());
+  const debtList = debtsAsOf(loans, today);
+  const assets = accounts.reduce((s, a) => s + a.balance, 0);
+  const debts = debtList.reduce((s, d) => s + d.remaining, 0);
+
+  const debtsTrackedSince = loans[0] ? dayKey(loans[0].dueDate).slice(0, 7) : null;
+  const activeIds = new Set(accounts.map((a) => a.id));
+  const months = history.rows
+    .slice()
+    .reverse()
+    .filter((r) => !debtsTrackedSince || r.monthKey >= debtsTrackedSince)
+    .slice(-12)
+    .map((r) => {
+      const isCurrent = r.monthKey === today.slice(0, 7);
+      const monthEnd = isCurrent ? today : dayjs(`${r.monthKey}-01`).endOf("month").format("YYYY-MM-DD");
+      // Same accounts as the headline (active ones) so the last bar equals it.
+      const monthAssets = Object.entries(r.balances).reduce((s, [id, b]) => (activeIds.has(id) ? s + b : s), 0);
+      const monthDebts = debtsAsOf(loans, monthEnd).reduce((s, d) => s + d.remaining, 0);
+      return {
+        monthKey: r.monthKey,
+        label: dayjs(`${r.monthKey}-01`).format("MMM YYYY"),
+        assets: isCurrent ? assets : monthAssets,
+        debts: monthDebts,
+        netWorth: (isCurrent ? assets : monthAssets) - monthDebts,
+      };
+    });
+
+  return { assets, debts, netWorth: assets - debts, accounts, debtList, months, debtsTrackedSince };
+}
+
+// ---------------------------------------------------------------------------
+// Calendar
+// ---------------------------------------------------------------------------
+
+export type CalendarDay = {
+  date: string; // YYYY-MM-DD
+  spent: number;
+  income: number;
+  hasSalary: boolean;
+  billsDue: number;
+  billsUnpaid: number;
+};
+
+/** One month of daily totals for the History calendar. Spent = expenses, income =
+ * income; transfers, savings moves and balance adjustments aren't counted. Bills
+ * are loan payments due that day. */
+export async function getCalendarMonth(monthKey: string): Promise<{
+  days: CalendarDay[];
+  spent: number;
+  income: number;
+  bills: SerializedLoanPayment[];
+}> {
+  const start = new Date(`${monthKey}-01T00:00:00Z`);
+  const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
+  const [transactions, loans] = await Promise.all([
+    prisma.transaction.findMany({
+      where: { date: { gte: start, lt: end }, isAdjustment: false, entryType: { in: ["EXPENSE", "INCOME"] } },
+      select: { date: true, entryType: true, amount: true, isSalaryIncome: true },
+    }),
+    prisma.loanPayment.findMany({
+      where: { dueDate: { gte: start, lt: end } },
+      orderBy: [{ dueDate: "asc" }, { sortOrder: "asc" }],
+      include: { account: true, category: true },
+    }),
+  ]);
+
+  const byDay = new Map<string, CalendarDay>();
+  const day = (key: string) => {
+    let d = byDay.get(key);
+    if (!d) {
+      d = { date: key, spent: 0, income: 0, hasSalary: false, billsDue: 0, billsUnpaid: 0 };
+      byDay.set(key, d);
+    }
+    return d;
+  };
+
+  let spent = 0;
+  let income = 0;
+  for (const tx of transactions) {
+    const d = day(dayKey(tx.date));
+    const amount = toNumber(tx.amount);
+    if (tx.entryType === "EXPENSE") {
+      d.spent += amount;
+      spent += amount;
+    } else {
+      d.income += amount;
+      income += amount;
+      if (tx.isSalaryIncome) d.hasSalary = true;
+    }
+  }
+  for (const loan of loans) {
+    const d = day(dayKey(loan.dueDate));
+    d.billsDue++;
+    if (!loan.paid) d.billsUnpaid++;
+  }
+
+  return {
+    days: [...byDay.values()].sort((a, b) => a.date.localeCompare(b.date)),
+    spent,
+    income,
+    bills: loans.map(serializeLoanPayment),
+  };
+}

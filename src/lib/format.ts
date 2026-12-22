@@ -23,3 +23,13 @@ export function formatDateFull(date: Date | string): string {
     year: "numeric",
   }).format(d);
 }
+
+/** Short peso amount for tight spots: ₱850, ₱1.7k, ₱12k, ₱1.2M. */
+export function formatMoneyCompact(amount: number): string {
+  const sign = amount < 0 ? "-" : "";
+  const v = Math.abs(amount);
+  const short = (n: number) => (n < 10 ? n.toFixed(1).replace(/\.0$/, "") : Math.round(n).toString());
+  if (v >= 1_000_000) return `${sign}₱${short(v / 1_000_000)}M`;
+  if (v >= 1_000) return `${sign}₱${short(v / 1_000)}k`;
+  return `${sign}₱${Math.round(v)}`;
+}

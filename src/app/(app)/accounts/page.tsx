@@ -1,7 +1,7 @@
 import Link from "next/link";
 import dayjs from "dayjs";
 import { manilaTodayISO } from "@/lib/dates";
-import { getAllAccounts, getAccountsWithBalances } from "@/lib/queries";
+import { getAllAccounts, getNetWorth } from "@/lib/queries";
 import { accountTypeLabel } from "@/lib/labels";
 import { accountColor } from "@/lib/account-colors";
 import { AddAccountForm } from "@/components/AddAccountForm";
@@ -12,7 +12,8 @@ import { toggleArchiveAccount } from "@/lib/actions/accounts";
 import { MaskableAmount } from "@/components/MaskableAmount";
 
 export default async function AccountsPage() {
-  const [accounts, withBalances] = await Promise.all([getAllAccounts(), getAccountsWithBalances()]);
+  const [accounts, netWorth] = await Promise.all([getAllAccounts(), getNetWorth()]);
+  const withBalances = netWorth.accounts;
   const balanceById = new Map(withBalances.map((a) => [a.id, a.balance]));
   const active = accounts.filter((a) => !a.archived);
   const archived = accounts.filter((a) => a.archived);
@@ -32,6 +33,24 @@ export default async function AccountsPage() {
           Balance history ›
         </Link>
       </header>
+
+      <Link
+        href="/net-worth"
+        className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white px-4 py-3 shadow-sm transition active:scale-[0.99] dark:border-zinc-800 dark:bg-zinc-900"
+      >
+        <span className="min-w-0">
+          <span className="block text-sm font-semibold">Net worth</span>
+          <span className="block text-xs text-zinc-500 dark:text-zinc-400">
+            Accounts minus <MaskableAmount value={netWorth.debts} /> owed on loans
+          </span>
+        </span>
+        <span className="flex shrink-0 items-center gap-1.5">
+          <MaskableAmount value={netWorth.netWorth} className="text-base font-bold tabular-nums" />
+          <span className="text-zinc-400" aria-hidden>
+            ›
+          </span>
+        </span>
+      </Link>
 
       <div className="flex flex-col gap-2.5">
         {active.map((account, index) => {
