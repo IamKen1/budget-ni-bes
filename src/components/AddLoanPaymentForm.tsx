@@ -5,6 +5,19 @@ import type { Person } from "@/generated/prisma/client";
 import type { SerializedAccount, SerializedCategory } from "@/lib/queries";
 import { createLoanPayment } from "@/lib/actions/loans";
 import { useUndoToast } from "@/components/ToastContext";
+import { formatMoney } from "@/lib/format";
+
+export type LoanPaymentDefaults = {
+  payee: string;
+  dueDate: string; // YYYY-MM-DD
+  amount: number;
+  particulars: string | null;
+  accountId: string;
+  categoryId: string | null;
+  person: Person;
+  /** The remaining balance entered on this loan's latest payment, as a hint. */
+  lastRemaining: number | null;
+};
 
 const personOptions: { value: Person; label: string }[] = [
   { value: "SHARED", label: "Shared" },
@@ -15,12 +28,25 @@ const personOptions: { value: Person; label: string }[] = [
 export function AddLoanPaymentForm({
   accounts,
   categories,
+  defaults,
+  onSaved,
+  bare = false,
 }: {
   accounts: SerializedAccount[];
   categories: SerializedCategory[];
+  /** Prefill from an existing loan (remount with a new key to apply). */
+  defaults?: LoanPaymentDefaults;
+  /** Called after a successful save, e.g. to close a sheet. */
+  onSaved?: () => void;
+  /** Inside a sheet that already has its own title and frame. */
+  bare?: boolean;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
-  const [person, setPerson] = useState<Person>("SHARED");
+  const [person, setPerson] = useState<Person>(defaults?.person ?? "SHARED");
+  const defaultAccountId =
+    defaults && accounts.some((a) => a.id === defaults.accountId) ? defaults.accountId : accounts[0]?.id ?? "";
+  const defaultCategoryId =
+    defaults?.categoryId && categories.some((c) => c.id === defaults.categoryId) ? defaults.categoryId : "";
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const { showUndo } = useUndoToast();
@@ -43,20 +69,26 @@ export function AddLoanPaymentForm({
             }
             if (result.activityId) showUndo(result.activityId, "Upcoming payment added");
             formRef.current?.reset();
-            setPerson("SHARED");
+            setPerson(defaults?.person ?? "SHARED");
+            onSaved?.();
           } catch {
             setError("Couldn't save — check your connection and try again.");
           }
         });
       }}
-      className="flex flex-col gap-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
+      className={
+        bare
+          ? "flex flex-col gap-3"
+          : "flex flex-col gap-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
+      }
     >
-      <p className="text-sm font-semibold">Add Upcoming Payment</p>
+      {!bare && <p className="text-sm font-semibold">Add Upcoming Payment</p>}
 
       <input
         type="text"
         name="payee"
         placeholder="Payee (e.g. RCBC 3003)"
+        defaultValue={defaults?.payee}
         required
         className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-500 dark:border-zinc-800 dark:bg-zinc-950"
       />
@@ -65,6 +97,7 @@ export function AddLoanPaymentForm({
         <input
           type="date"
           name="dueDate"
+          defaultValue={defaults?.dueDate}
           required
           className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-500 dark:border-zinc-800 dark:bg-zinc-950"
         />
@@ -74,6 +107,7 @@ export function AddLoanPaymentForm({
           placeholder="Amount"
           min="0"
           step="0.01"
+          defaultValue={defaults?.amount}
           required
           className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-500 dark:border-zinc-800 dark:bg-zinc-950"
         />
@@ -83,13 +117,18 @@ export function AddLoanPaymentForm({
         type="text"
         name="particulars"
         placeholder="Particulars (e.g. End by Aug) — optional"
+        defaultValue={defaults?.particulars ?? undefined}
         className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-500 dark:border-zinc-800 dark:bg-zinc-950"
       />
 
       <input
         type="number"
         name="remainingBalance"
-        placeholder="Remaining balance — optional"
+        placeholder={
+          defaults?.lastRemaining != null
+            ? `Remaining balance — last was ${formatMoney(defaults.lastRemaining)}`
+            : "Remaining balance — optional"
+        }
         min="0"
         step="0.01"
         className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-500 dark:border-zinc-800 dark:bg-zinc-950"
@@ -98,7 +137,7 @@ export function AddLoanPaymentForm({
       <select
         name="accountId"
         required
-        defaultValue={accounts[0]?.id ?? ""}
+        defaultValue={defaultAccountId}
         className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-500 dark:border-zinc-800 dark:bg-zinc-950"
       >
         {accounts.map((a) => (
@@ -110,6 +149,7 @@ export function AddLoanPaymentForm({
 
       <select
         name="categoryId"
+        defaultValue={defaultCategoryId}
         className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-500 dark:border-zinc-800 dark:bg-zinc-950"
       >
         <option value="">No category</option>

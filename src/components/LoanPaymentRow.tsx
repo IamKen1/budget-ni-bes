@@ -14,10 +14,13 @@ export function LoanPaymentRow({
   loan,
   accounts,
   categories,
+  today,
 }: {
   loan: SerializedLoanPayment;
   accounts: SerializedAccount[];
   categories: SerializedCategory[];
+  /** YYYY-MM-DD; when given, the row says "in 6 days" / "overdue". */
+  today?: string;
 }) {
   const [isPending, startTransition] = useTransition();
   const [editing, setEditing] = useState(false);
@@ -189,10 +192,22 @@ export function LoanPaymentRow({
           disabled={loan.paid}
           className="min-w-0 flex-1 text-left"
         >
-          <p className="truncate text-sm font-medium">
-            {loan.payee} <span className="font-normal text-zinc-400">· {formatDate(loan.dueDate)}</span>
-          </p>
-          {loan.particulars && <p className="truncate text-xs text-zinc-400">{loan.particulars}</p>}
+          {today ? (
+            <>
+              <p className="truncate text-sm font-medium">{loan.payee}</p>
+              <p className={`truncate text-xs ${dueTone(loan, today)}`}>
+                {dueText(loan, today)}
+                {loan.particulars && <span className="text-zinc-400"> · {loan.particulars}</span>}
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="truncate text-sm font-medium">
+                {loan.payee} <span className="font-normal text-zinc-400">· {formatDate(loan.dueDate)}</span>
+              </p>
+              {loan.particulars && <p className="truncate text-xs text-zinc-400">{loan.particulars}</p>}
+            </>
+          )}
         </button>
 
         <div className="flex-shrink-0 text-right">
@@ -235,4 +250,27 @@ export function LoanPaymentRow({
       {error && <p className="px-2 text-xs text-red-500">{error}</p>}
     </>
   );
+}
+
+function daysUntil(loan: SerializedLoanPayment, today: string): number {
+  const due = new Date(loan.dueDate).toISOString().slice(0, 10);
+  return dayjs(due).diff(dayjs(today), "day");
+}
+
+function dueText(loan: SerializedLoanPayment, today: string): string {
+  const date = dayjs(new Date(loan.dueDate).toISOString().slice(0, 10)).format("MMM D");
+  if (loan.paid) return `Paid · due ${date}`;
+  const d = daysUntil(loan, today);
+  if (d < 0) return `${date} · ${-d} ${d === -1 ? "day" : "days"} overdue`;
+  if (d === 0) return `${date} · due today`;
+  if (d === 1) return `${date} · tomorrow`;
+  return `${date} · in ${d} days`;
+}
+
+function dueTone(loan: SerializedLoanPayment, today: string): string {
+  if (loan.paid) return "text-emerald-700 dark:text-emerald-400";
+  const d = daysUntil(loan, today);
+  if (d < 0) return "font-semibold text-red-600 dark:text-red-400";
+  if (d <= 3) return "font-medium text-amber-700 dark:text-amber-400";
+  return "text-zinc-500 dark:text-zinc-400";
 }

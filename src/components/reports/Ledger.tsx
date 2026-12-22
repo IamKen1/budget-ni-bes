@@ -58,27 +58,26 @@ export async function ReportsLedger({ from: fromParam, to: toParam, all }: { fro
 
   const lastMonth = dayjs(manilaToday()).subtract(1, "month");
   const presets = [
-    { href: "/reports?tab=ledger", label: "This month" },
+    { href: "/reports/ledger", label: "This month" },
     {
-      href: `/reports?tab=ledger&from=${lastMonth.startOf("month").format("YYYY-MM-DD")}&to=${lastMonth
+      href: `/reports/ledger?from=${lastMonth.startOf("month").format("YYYY-MM-DD")}&to=${lastMonth
         .endOf("month")
         .format("YYYY-MM-DD")}`,
       label: "Last month",
     },
     {
-      href: `/reports?tab=ledger&from=${dayjs(cutoff.start).format("YYYY-MM-DD")}&to=${dayjs(cutoff.end).format(
+      href: `/reports/ledger?from=${dayjs(cutoff.start).format("YYYY-MM-DD")}&to=${dayjs(cutoff.end).format(
         "YYYY-MM-DD"
       )}`,
       label: "This cutoff",
     },
-    { href: "/reports?tab=ledger&all=1", label: "All time" },
+    { href: "/reports/ledger?all=1", label: "All time" },
   ];
 
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <form className="flex items-end gap-2">
-          <input type="hidden" name="tab" value="ledger" />
           <label className="flex flex-1 flex-col gap-1">
             <span className="px-1 text-xs font-medium text-zinc-400">From</span>
             <input
