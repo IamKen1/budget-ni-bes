@@ -30,37 +30,49 @@ function toDateInputValue(date: Date | string) {
   return new Date(d.getTime() - offset * 60000).toISOString().slice(0, 10);
 }
 
+type FormOptions = { accounts: SerializedAccount[]; categories: SerializedCategory[] };
+
 export function TransactionDetailModal() {
   const { transaction, close } = useTransactionDetail();
-  // Account/category options don't depend on which transaction is open, so they're
-  // fetched once (lazily, on first open) and reused — not reset per transaction.
-  const [options, setOptions] = useState<{ accounts: SerializedAccount[]; categories: SerializedCategory[] } | null>(
-    null
-  );
-
-  useEffect(() => {
-    if (transaction && !options) {
-      getTransactionFormOptions().then(setOptions);
-    }
-  }, [transaction, options]);
 
   if (!transaction) return null;
 
   // Keying by transaction id remounts the body fresh whenever a different
   // transaction is opened, resetting its local mode/error state naturally
   // instead of needing an effect to do it.
-  return <TransactionDetailBody key={transaction.id} transaction={transaction} options={options} close={close} />;
+  return <TransactionDetailBody key={transaction.id} transaction={transaction} close={close} />;
+}
+
+/** Account/category options for the edit form, fetched fresh each time the
+ * modal opens. (This modal lives in the app layout and never unmounts, so
+ * caching them once meant accounts/categories added later — by either of you,
+ * on another phone, or by Bes AI — never showed up here until a full reload.) */
+function useFormOptions(): FormOptions | null {
+  const [options, setOptions] = useState<FormOptions | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    getTransactionFormOptions()
+      .then((o) => {
+        if (!cancelled) setOptions(o);
+      })
+      .catch(() => {
+        if (!cancelled) setOptions({ accounts: [], categories: [] });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return options;
 }
 
 function TransactionDetailBody({
   transaction,
-  options,
   close,
 }: {
   transaction: SerializedTransaction;
-  options: { accounts: SerializedAccount[]; categories: SerializedCategory[] } | null;
   close: () => void;
 }) {
+  const options = useFormOptions();
   const { showUndo } = useUndoToast();
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [isPending, startTransition] = useTransition();
@@ -136,7 +148,10 @@ function TransactionDetailBody({
                 onClick={() => {
                   if (!confirm("Delete this transaction?")) return;
                   startTransition(async () => {
-                    const result = await deleteTransaction(transaction.id);
+                    const result = await deleteTransaction(transaction.id).catch(() => ({
+                      error: "Couldn't delete — check your connection and try again.",
+                      activityId: undefined,
+                    }));
                     if (result?.error) {
                       setError(result.error);
                     } else {
@@ -161,7 +176,10 @@ function TransactionDetailBody({
             onSubmit={(formData) => {
               setError(null);
               startTransition(async () => {
-                const result = await updateTransactionFields(formData);
+                const result = await updateTransactionFields(formData).catch(() => ({
+                  error: "Couldn't save — check your connection and try again.",
+                  activityId: undefined,
+                }));
                 if (result?.error) {
                   setError(result.error);
                 } else {
@@ -195,7 +213,7 @@ function EditForm({
   onSubmit,
 }: {
   transaction: NonNullable<ReturnType<typeof useTransactionDetail>["transaction"]>;
-  options: { accounts: SerializedAccount[]; categories: SerializedCategory[] } | null;
+  options: FormOptions | null;
   error: string | null;
   isPending: boolean;
   onCancel: () => void;
@@ -217,11 +235,26 @@ function EditForm({
       : entryType === "SAVINGS_DEPOSIT" || entryType === "SAVINGS_WITHDRAW"
       ? "SAVINGS"
       : null;
-  const filteredCategories = options.categories.filter((c) => c.kind === categoryKind);
-  const toAccountOptions = options.accounts.filter((a) => a.id !== accountId);
+  // The transaction's own account/category may since have been archived (the
+  // options only list active ones) — keep them selectable, or the selects would
+  // silently fall back to the first option and Save would move the transaction.
+  const withCurrent = <T extends { id: string }>(list: T[], current: T | null) =>
+    current && !list.some((x) => x.id === current.id) ? [current, ...list] : list;
+  const allAccounts = withCurrent(withCurrent(options.accounts, transaction.account), transaction.toAccount);
+  const allCategories = withCurrent(options.categories, transaction.category);
+  const filteredCategories = allCategories.filter((c) => c.kind === categoryKind);
+  const toAccountOptions = allAccounts.filter((a) => a.id !== accountId);
 
   return (
-    <form action={onSubmit} className="mt-4 flex flex-col gap-3">
+    <form
+      onSubmit={(e) => {
+        // onSubmit, not action: an action form is reset as soon as it runs,
+        // which would throw away the edits when the server rejects them.
+        e.preventDefault();
+        onSubmit(new FormData(e.currentTarget));
+      }}
+      className="mt-4 flex flex-col gap-3"
+    >
       <input type="hidden" name="id" value={transaction.id} />
       <input type="hidden" name="entryType" value={entryType} />
       <input type="hidden" name="person" value={person} />
@@ -275,9 +308,9 @@ function EditForm({
           required
           className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-zinc-800 dark:bg-zinc-900"
         >
-          {options.accounts.map((a) => (
+          {allAccounts.map((a) => (
             <option key={a.id} value={a.id}>
-              {a.name} ({accountTypeLabel[a.type]})
+              {a.name} ({a.archived ? "archived" : accountTypeLabel[a.type]})
             </option>
           ))}
         </select>
@@ -293,7 +326,7 @@ function EditForm({
           >
             {toAccountOptions.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.name}
+                {a.archived ? `${a.name} (archived)` : a.name}
               </option>
             ))}
           </select>
@@ -308,7 +341,7 @@ function EditForm({
           >
             {filteredCategories.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.name}
+                {c.archived ? `${c.name} (archived)` : c.name}
               </option>
             ))}
           </select>

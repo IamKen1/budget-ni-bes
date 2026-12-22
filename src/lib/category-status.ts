@@ -1,4 +1,5 @@
 import dayjs from "dayjs";
+import { manilaToday } from "@/lib/dates";
 import type { CategoryProgress, DateRange } from "@/lib/queries";
 import type { CategoryStatus } from "@/components/CategoryRow";
 
@@ -10,7 +11,9 @@ export function periodProgress(period: DateRange, now = dayjs()) {
   const start = dayjs(period.start);
   const end = dayjs(period.end);
   const pace = Math.min(1, Math.max(0, now.diff(start) / end.diff(start)));
-  const daysLeft = Math.max(0, end.startOf("day").diff(now.startOf("day"), "day") + 1);
+  // Count days from Manila's date, not the UTC server's (a day behind before 8 AM).
+  const today = dayjs(manilaToday(now.toDate()));
+  const daysLeft = Math.max(0, end.startOf("day").diff(today.startOf("day"), "day") + 1);
   return { pace, daysLeft };
 }
 

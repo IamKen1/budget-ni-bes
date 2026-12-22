@@ -46,6 +46,7 @@ export function QuickAddTransactionForm({
   const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
   const [isSalaryIncome, setIsSalaryIncome] = useState(false);
   const [isPending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
   const { showUndo } = useUndoToast();
 
   const categoryKind =
@@ -75,10 +76,22 @@ export function QuickAddTransactionForm({
   const form = (
     <form
       ref={formRef}
-      action={(formData) => {
+      onSubmit={(e) => {
+        // onSubmit, not action: an action form is reset as soon as it runs,
+        // which would wipe the amount/note when the server rejects it.
+        e.preventDefault();
+        const formData = new FormData(e.currentTarget);
+        setError(null);
         startTransition(async () => {
-          const result = await quickAddTransaction(formData);
-          if (result?.activityId) {
+          const result = await quickAddTransaction(formData).catch(() => ({
+            error: "Couldn't save — check your connection and try again.",
+            activityId: undefined,
+          }));
+          if (result.error) {
+            setError(result.error);
+            return;
+          }
+          if (result.activityId) {
             showUndo(result.activityId, "Transaction logged");
             formRef.current?.reset();
             setEntryType("EXPENSE");
@@ -201,6 +214,8 @@ export function QuickAddTransactionForm({
             </Field>
           </div>
 
+          {error && <p className="text-sm font-medium text-red-600 dark:text-red-400">{error}</p>}
+
           <button
             type="submit"
             disabled={isPending}
@@ -264,6 +279,8 @@ export function QuickAddTransactionForm({
             />
             <input type="date" name="date" defaultValue={todayISO()} required className={`${inputClass} col-span-1`} />
           </div>
+
+          {error && <p className="text-xs font-medium text-red-600 dark:text-red-400">{error}</p>}
 
           <button
             type="submit"

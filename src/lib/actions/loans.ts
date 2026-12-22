@@ -6,12 +6,10 @@ import { prisma } from "@/lib/prisma";
 import { formatMoney } from "@/lib/format";
 import { recordActivity } from "@/lib/actions/activity";
 import { loanPaymentSnapshot } from "@/lib/activity-snapshots";
+import { manilaToday } from "@/lib/dates";
 
 function revalidateLoans() {
-  revalidatePath("/loans");
-  revalidatePath("/");
-  revalidatePath("/accounts");
-  revalidatePath("/transactions");
+  revalidatePath("/", "layout");
 }
 
 const loanPaymentSchema = z.object({
@@ -25,8 +23,18 @@ const loanPaymentSchema = z.object({
   categoryId: z.string().optional(),
 });
 
-export async function createLoanPayment(formData: FormData) {
-  const parsed = loanPaymentSchema.parse({
+/** Marking a payment paid posts an EXPENSE under its category, so the category
+ * has to be an expense one — a savings fund there would skew both totals. */
+async function checkLoanCategory(categoryId: string | undefined): Promise<string | null> {
+  if (!categoryId) return null;
+  const category = await prisma.category.findUnique({ where: { id: categoryId } });
+  if (!category) return "That category no longer exists — reload and pick another.";
+  if (category.kind !== "EXPENSE") return `"${category.name}" is a savings fund — pick an expense category.`;
+  return null;
+}
+
+export async function createLoanPayment(formData: FormData): Promise<{ activityId?: string; error?: string }> {
+  const result = loanPaymentSchema.safeParse({
     payee: formData.get("payee"),
     dueDate: formData.get("dueDate"),
     amount: formData.get("amount"),
@@ -36,6 +44,11 @@ export async function createLoanPayment(formData: FormData) {
     accountId: formData.get("accountId"),
     categoryId: formData.get("categoryId") || undefined,
   });
+  if (!result.success) return { error: "Please fill in a valid amount, payee, due date, and account." };
+  const parsed = result.data;
+
+  const categoryError = await checkLoanCategory(parsed.categoryId);
+  if (categoryError) return { error: categoryError };
 
   const loan = await prisma.loanPayment.create({
     data: {
@@ -82,6 +95,9 @@ export async function updateLoanPayment(formData: FormData) {
   });
   if (!parsed.success) return { error: "Please fill in a valid amount, payee, and account." };
   const data = parsed.data;
+
+  const categoryError = await checkLoanCategory(data.categoryId);
+  if (categoryError) return { error: categoryError };
 
   const loan = await prisma.loanPayment.update({
     where: { id },
@@ -139,11 +155,19 @@ export async function toggleLoanPaymentPaid(id: string) {
   const loan = await prisma.loanPayment.findUnique({ where: { id } });
   if (!loan) return { error: "Upcoming payment not found." };
 
+  // Each branch first flips `paid` with a conditional updateMany inside the
+  // transaction, and only proceeds if that actually changed the row — so a
+  // double tap (or both phones at once) can't post the expense twice, or
+  // delete it twice.
   if (!loan.paid) {
     await prisma.$transaction(async (tx) => {
+      const claimed = await tx.loanPayment.updateMany({ where: { id, paid: false }, data: { paid: true } });
+      if (claimed.count === 0) return;
       const posted = await tx.transaction.create({
         data: {
-          date: new Date(),
+          // Today in Manila, stored like a form-picked date — new Date() on the
+          // UTC server would date a morning payment as the previous day.
+          date: manilaToday(),
           entryType: "EXPENSE",
           amount: loan.amount,
           person: loan.person,
@@ -152,17 +176,17 @@ export async function toggleLoanPaymentPaid(id: string) {
           categoryId: loan.categoryId,
         },
       });
-      await tx.loanPayment.update({
-        where: { id },
-        data: { paid: true, transactionId: posted.id },
-      });
+      await tx.loanPayment.update({ where: { id }, data: { transactionId: posted.id } });
     });
   } else {
-    const transactionId = loan.transactionId;
-    await prisma.loanPayment.update({ where: { id }, data: { paid: false, transactionId: null } });
-    if (transactionId) {
-      await prisma.transaction.delete({ where: { id: transactionId } }).catch(() => {});
-    }
+    await prisma.$transaction(async (tx) => {
+      const current = await tx.loanPayment.findUnique({ where: { id } });
+      if (!current?.paid) return;
+      await tx.loanPayment.update({ where: { id }, data: { paid: false, transactionId: null } });
+      if (current.transactionId) {
+        await tx.transaction.deleteMany({ where: { id: current.transactionId } });
+      }
+    });
   }
 
   revalidateLoans();

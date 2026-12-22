@@ -66,7 +66,13 @@ async function undoTransaction(log: {
   before: unknown;
 }) {
   if (log.action === "CREATE") {
-    await prisma.transaction.delete({ where: { id: log.entityId } });
+    await prisma.$transaction([
+      prisma.loanPayment.updateMany({
+        where: { transactionId: log.entityId },
+        data: { paid: false, transactionId: null },
+      }),
+      prisma.transaction.delete({ where: { id: log.entityId } }),
+    ]);
     return;
   }
   const d = log.before as ReturnType<typeof transactionSnapshot>;
@@ -91,6 +97,13 @@ async function undoTransaction(log: {
 
 async function undoAccount(log: { entityId: string; action: Action; before: unknown }) {
   if (log.action === "CREATE") {
+    const [txCount, loanCount] = await Promise.all([
+      prisma.transaction.count({ where: { OR: [{ accountId: log.entityId }, { toAccountId: log.entityId }] } }),
+      prisma.loanPayment.count({ where: { accountId: log.entityId } }),
+    ]);
+    if (txCount + loanCount > 0) {
+      throw new UndoBlocked("This account already has transactions or payments — archive it instead.");
+    }
     await prisma.account.delete({ where: { id: log.entityId } });
     return;
   }
@@ -106,13 +119,28 @@ async function undoAccount(log: { entityId: string; action: Action; before: unkn
   if (log.action === "DELETE") {
     await prisma.account.create({ data: { id: log.entityId, ...data } });
   } else {
-    await prisma.account.update({ where: { id: log.entityId }, data });
+    // Leave sortOrder alone: accounts may have been reordered since, and
+    // restoring an old position would collide with another account's.
+    const { sortOrder: _sortOrder, ...rest } = data;
+    void _sortOrder;
+    await prisma.account.update({ where: { id: log.entityId }, data: rest });
   }
 }
 
 async function undoCategory(log: { entityId: string; action: Action; before: unknown }) {
   if (log.action === "CREATE") {
-    await prisma.category.delete({ where: { id: log.entityId } });
+    const [txCount, loanCount] = await Promise.all([
+      prisma.transaction.count({ where: { categoryId: log.entityId } }),
+      prisma.loanPayment.count({ where: { categoryId: log.entityId } }),
+    ]);
+    if (txCount + loanCount > 0) {
+      throw new UndoBlocked("This category already has transactions or payments — archive it instead.");
+    }
+    // Bes AI's learned keyword hints point at categories too.
+    await prisma.$transaction([
+      prisma.categoryHint.deleteMany({ where: { categoryId: log.entityId } }),
+      prisma.category.delete({ where: { id: log.entityId } }),
+    ]);
     return;
   }
   const d = log.before as ReturnType<typeof categorySnapshot>;
@@ -129,7 +157,9 @@ async function undoCategory(log: { entityId: string; action: Action; before: unk
   if (log.action === "DELETE") {
     await prisma.category.create({ data: { id: log.entityId, ...data } });
   } else {
-    await prisma.category.update({ where: { id: log.entityId }, data });
+    const { sortOrder: _sortOrder, ...rest } = data;
+    void _sortOrder;
+    await prisma.category.update({ where: { id: log.entityId }, data: rest });
   }
 }
 
@@ -159,10 +189,57 @@ async function undoLoanPayment(log: { entityId: string; action: Action; before: 
   }
 }
 
+class UndoBlocked extends Error {}
+
+/** Current snapshot of the row a log entry points at, or null if it's gone. */
+async function currentSnapshot(entity: Entity, id: string): Promise<Record<string, unknown> | null> {
+  if (entity === "TRANSACTION") {
+    const row = await prisma.transaction.findUnique({ where: { id } });
+    return row && transactionSnapshot(row);
+  }
+  if (entity === "ACCOUNT") {
+    const row = await prisma.account.findUnique({ where: { id } });
+    return row && accountSnapshot(row);
+  }
+  if (entity === "CATEGORY") {
+    const row = await prisma.category.findUnique({ where: { id } });
+    return row && categorySnapshot(row);
+  }
+  const row = await prisma.loanPayment.findUnique({ where: { id } });
+  return row && loanPaymentSnapshot(row);
+}
+
+/** True when the row still looks the way this log left it. Only compares keys
+ * the log recorded (older logs have fewer fields) and ignores sortOrder, which
+ * reordering changes without logging anything. */
+function matchesAfter(after: unknown, current: Record<string, unknown>): boolean {
+  if (!after || typeof after !== "object") return true;
+  return Object.entries(after as Record<string, unknown>).every(
+    ([key, value]) => key === "sortOrder" || JSON.stringify(current[key] ?? null) === JSON.stringify(value ?? null)
+  );
+}
+
 export async function undoActivity(id: string): Promise<{ success?: true; error?: string }> {
   const log = await prisma.activityLog.findUnique({ where: { id } });
   if (!log) return { error: "Action not found." };
   if (log.undoneAt) return { error: "Already undone." };
+
+  // Undo restores the whole "before" snapshot, so it must only run while the row
+  // is still exactly how this action left it — otherwise it would silently
+  // wipe a later edit (e.g. undoing an archive would also revert a target
+  // changed afterwards, or undoing a loan edit would un-pay a paid loan).
+  const current = await currentSnapshot(log.entity, log.entityId);
+  if (log.action === "DELETE") {
+    if (current) return { error: "Already restored." };
+  } else if (!current) {
+    return { error: "Can't undo — it was deleted since." };
+  } else if (!matchesAfter(log.after, current)) {
+    return { error: "Can't undo — it was changed again since. Undo the later change first." };
+  }
+
+  // Claim the log first so a double tap (or both phones) can't run the same undo twice.
+  const claimed = await prisma.activityLog.updateMany({ where: { id, undoneAt: null }, data: { undoneAt: new Date() } });
+  if (claimed.count === 0) return { error: "Already undone." };
 
   try {
     if (log.entity === "TRANSACTION") {
@@ -174,18 +251,13 @@ export async function undoActivity(id: string): Promise<{ success?: true; error?
     } else {
       await undoLoanPayment(log);
     }
-  } catch {
+  } catch (error) {
+    await prisma.activityLog.update({ where: { id }, data: { undoneAt: null } });
+    if (error instanceof UndoBlocked) return { error: error.message };
     return { error: "Could not undo — related data may have changed since." };
   }
 
-  await prisma.activityLog.update({ where: { id }, data: { undoneAt: new Date() } });
-
-  revalidatePath("/");
-  revalidatePath("/transactions");
-  revalidatePath("/accounts");
-  revalidatePath("/categories");
-  revalidatePath("/loans");
-  revalidatePath("/settings");
+  revalidatePath("/", "layout");
 
   return { success: true };
 }
@@ -209,15 +281,14 @@ export async function clearAllTransactions(
   }
 
   await prisma.$transaction([
+    // Payments marked paid lose their posted expense too — put them back to
+    // unpaid so a paid checkmark always has a real expense behind it.
+    prisma.loanPayment.updateMany({ where: { paid: true }, data: { paid: false, transactionId: null } }),
     prisma.transaction.deleteMany({}),
     prisma.activityLog.deleteMany({ where: { entity: "TRANSACTION" } }),
   ]);
 
-  revalidatePath("/");
-  revalidatePath("/transactions");
-  revalidatePath("/accounts");
-  revalidatePath("/categories");
-  revalidatePath("/settings");
+  revalidatePath("/", "layout");
 
   return { success: true };
 }

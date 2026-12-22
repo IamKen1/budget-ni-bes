@@ -27,7 +27,8 @@ export async function login(formData: FormData) {
     path: "/",
   });
 
-  redirect(from.startsWith("/") ? from : "/");
+  // "//evil.com" also starts with "/" but is another site — only allow same-site paths.
+  redirect(from.startsWith("/") && !from.startsWith("//") && !from.startsWith("/\\") ? from : "/");
 }
 
 export async function logout() {

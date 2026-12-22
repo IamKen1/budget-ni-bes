@@ -13,6 +13,7 @@ import {
 } from "@/lib/queries";
 import { recordActivity, clearAllTransactions } from "@/lib/actions/activity";
 import { transactionSnapshot, accountSnapshot, categorySnapshot } from "@/lib/activity-snapshots";
+import { manilaToday } from "@/lib/dates";
 
 function toNumber(value: unknown): number {
   return typeof value === "object" && value !== null && "toNumber" in value
@@ -23,7 +24,8 @@ function toNumber(value: unknown): number {
 type Period = "today" | "yesterday" | "this_week" | "this_month" | "last_month" | "all";
 
 function periodRange(period: Period) {
-  const now = dayjs();
+  // Manila's today, not the UTC server's.
+  const now = dayjs(manilaToday());
   switch (period) {
     case "today":
       return { start: now.startOf("day").toDate(), end: now.endOf("day").toDate() };
@@ -441,7 +443,7 @@ async function toolGetBudgetProgress(args?: { period?: "cutoff" | "month" }) {
     // match against get_loan_payments' dueCutoff field to find what's due
     // "ngayong cutoff". Loan cutoffs group the 15th literally (into "1-15"),
     // unlike this budget period's own boundary above.
-    currentLoanCutoff: period === "cutoff" ? literalCutoffHalf(new Date()) : null,
+    currentLoanCutoff: period === "cutoff" ? literalCutoffHalf(manilaToday()) : null,
     categories: rows,
   };
 }
@@ -454,7 +456,7 @@ async function toolGetSavingsProgress() {
     },
   });
 
-  const now = dayjs();
+  const now = dayjs(manilaToday());
 
   return categories.map((c) => {
     const goalTarget = toNumber(c.goalTarget);
@@ -556,10 +558,7 @@ async function toolLogTransaction(args: {
     const kind = args.entryType === "EXPENSE" ? "EXPENSE" : "SAVINGS";
     const categories = await prisma.category.findMany({ where: { archived: false, kind } });
 
-    let category = args.categoryName
-      ? categories.find((c) => c.name.toLowerCase() === args.categoryName!.toLowerCase()) ??
-        categories.find((c) => c.name.toLowerCase().includes(args.categoryName!.toLowerCase()))
-      : undefined;
+    let category = args.categoryName ? matchCategory(categories, args.categoryName) : undefined;
 
     // No explicit category given — see if a previously-learned keyword hint matches the note.
     if (!category && args.note) {
@@ -588,7 +587,8 @@ async function toolLogTransaction(args: {
     }
   }
 
-  const date = args.date ? new Date(args.date) : new Date();
+  // Today in Manila, stored like a form-picked date (the server runs in UTC).
+  const date = args.date ? new Date(args.date) : manilaToday();
 
   const tx = await prisma.transaction.create({
     data: {
@@ -650,19 +650,31 @@ function matchAccount<T extends { name: string }>(accounts: T[], name: string): 
   return substringMatches.length === 1 ? substringMatches[0] : undefined;
 }
 
-async function resolveAccount(name?: string) {
+async function resolveAccount(name?: string, archived = false) {
   if (!name) return undefined;
-  const accounts = await prisma.account.findMany({ where: { archived: false } });
+  const accounts = await prisma.account.findMany({ where: { archived } });
   return matchAccount(accounts, name);
+}
+
+// Exact (case-insensitive) name first, then a substring match only when it's
+// unambiguous — "Car" must not silently pick between "Car Fund" and
+// "Motor/Car Gas/Diesel" just because of sort order.
+function matchCategory<T extends { name: string }>(categories: T[], name: string): T | undefined {
+  const target = name.trim().toLowerCase();
+  if (!target) return undefined;
+  const exact = categories.find((c) => c.name.toLowerCase() === target);
+  if (exact) return exact;
+  const partial = categories.filter((c) => c.name.toLowerCase().includes(target));
+  return partial.length === 1 ? partial[0] : undefined;
 }
 
 async function resolveCategory(name: string, kind: "EXPENSE" | "SAVINGS") {
   const categories = await prisma.category.findMany({ where: { archived: false, kind } });
-  return (
-    categories.find((c) => c.name.toLowerCase() === name.toLowerCase()) ??
-    categories.find((c) => c.name.toLowerCase().includes(name.toLowerCase())) ??
-    undefined
-  );
+  return matchCategory(categories, name);
+}
+
+function isUniqueViolation(error: unknown) {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
 }
 
 function summarizeTx(tx: {
@@ -744,12 +756,29 @@ async function toolUpdateTransaction(args: {
     if (!account) return { error: `No account found matching "${args.accountName}".` };
     data.accountId = account.id;
   }
-  if (args.categoryName) {
-    const kind = (args.entryType ?? existing.entryType) === "EXPENSE" ? "EXPENSE" : "SAVINGS";
-    const category = await resolveCategory(args.categoryName, kind);
-    if (!category) return { error: `No category found matching "${args.categoryName}".` };
-    data.categoryId = category.id;
+  const newType = args.entryType ?? existing.entryType;
+  if (existing.entryType === "TRANSFER" && args.entryType) {
+    return { error: "Can't change a transfer into another type here — delete it and log a new one instead." };
   }
+  const neededKind = newType === "EXPENSE" ? "EXPENSE" : newType === "INCOME" || newType === "TRANSFER" ? null : "SAVINGS";
+  if (args.categoryName) {
+    if (!neededKind) return { error: `A ${newType.toLowerCase()} doesn't take a category.` };
+    const category = await resolveCategory(args.categoryName, neededKind);
+    if (!category) return { error: `No single ${neededKind.toLowerCase()} category found matching "${args.categoryName}".` };
+    data.categoryId = category.id;
+  } else if (args.entryType && args.entryType !== existing.entryType) {
+    // Type changed without a new category — the old one may now be the wrong
+    // kind (an expense category on a savings deposit counts toward neither).
+    if (!neededKind) {
+      data.categoryId = null;
+    } else if (existing.category?.kind !== neededKind) {
+      return {
+        needsCategory: true,
+        instruction: `Changing this to ${args.entryType} needs a ${neededKind.toLowerCase()} category. Ask the user which one, then call update_transaction again with categoryName.`,
+      };
+    }
+  }
+  if (args.entryType && args.entryType !== "INCOME") data.isSalaryIncome = false;
 
   const before = transactionSnapshot(existing);
 
@@ -778,7 +807,11 @@ async function toolDeleteTransaction(args: { id: string }) {
   });
   if (!existing) return { error: "Transaction not found. Use find_transactions first." };
 
-  await prisma.transaction.delete({ where: { id: args.id } });
+  await prisma.$transaction([
+    // Posted by "Mark paid" on Loans — put that payment back to unpaid too.
+    prisma.loanPayment.updateMany({ where: { transactionId: args.id }, data: { paid: false, transactionId: null } }),
+    prisma.transaction.delete({ where: { id: args.id } }),
+  ]);
 
   const activity = await recordActivity({
     entity: "TRANSACTION",
@@ -800,13 +833,35 @@ async function toolManageAccount(args: {
 }) {
   if (args.action === "create") {
     if (!args.type) return { error: "Need an account type (BANK, CASH, or EWALLET) to create an account." };
-    const existing = await resolveAccount(args.name);
-    if (existing) return { error: `An account matching "${args.name}" already exists: "${existing.name}".` };
+    const name = args.name.trim();
+    if (!name) return { error: "Need a name for the new account." };
+    // Exact (case-insensitive) match across every account, archived included —
+    // names are unique in the DB. Not the fuzzy matchAccount(), which would
+    // wrongly refuse "BPI" just because "BPI Joint" exists.
+    const existing = await prisma.account.findFirst({ where: { name: { equals: name, mode: "insensitive" } } });
+    if (existing) {
+      return {
+        error: existing.archived
+          ? `An archived account named "${existing.name}" already exists — offer to unarchive it instead.`
+          : `An account named "${existing.name}" already exists.`,
+      };
+    }
 
-    const count = await prisma.account.count();
-    const account = await prisma.account.create({
-      data: { name: args.name, type: args.type, sortOrder: count, openingBalance: args.openingBalance ?? 0 },
-    });
+    const last = await prisma.account.aggregate({ _max: { sortOrder: true } });
+    let account;
+    try {
+      account = await prisma.account.create({
+        data: {
+          name,
+          type: args.type,
+          sortOrder: (last._max.sortOrder ?? -1) + 1,
+          openingBalance: Math.max(0, args.openingBalance ?? 0),
+        },
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) return { error: `An account named "${name}" already exists.` };
+      throw error;
+    }
     const activity = await recordActivity({
       entity: "ACCOUNT",
       action: "CREATE",
@@ -817,8 +872,16 @@ async function toolManageAccount(args: {
     return { success: true, account: account.name, activityId: activity.id };
   }
 
-  const account = await resolveAccount(args.name);
-  if (!account) return { error: `No account found matching "${args.name}". Use get_balances to see the real list.` };
+  // Unarchive has to look among archived accounts — they're never in the active list.
+  const account = await resolveAccount(args.name, args.action === "unarchive");
+  if (!account) {
+    return {
+      error:
+        args.action === "unarchive"
+          ? `No archived account found matching "${args.name}".`
+          : `No account found matching "${args.name}". Use get_balances to see the real list.`,
+    };
+  }
 
   if (args.action === "set_target") {
     if (args.monthlyTarget === undefined) return { error: "Need a monthlyTarget amount." };
@@ -858,19 +921,40 @@ async function toolManageCategory(args: {
 }) {
   if (args.action === "create") {
     if (!args.kind) return { error: "Need a kind (EXPENSE or SAVINGS) to create a category." };
-    const existing = await resolveCategory(args.name, args.kind);
-    if (existing) return { error: `A ${args.kind.toLowerCase()} category matching "${args.name}" already exists: "${existing.name}".` };
+    const name = args.name.trim();
+    if (!name) return { error: "Need a name for the new category." };
+    // Exact (case-insensitive) match across both kinds and archived ones too —
+    // names are unique across the whole table, so any of those would make the
+    // insert fail.
+    const existing = await prisma.category.findFirst({ where: { name: { equals: name, mode: "insensitive" } } });
+    if (existing) {
+      const kindWord = existing.kind === "SAVINGS" ? "savings fund" : "expense category";
+      return {
+        error: existing.archived
+          ? `An archived ${kindWord} named "${existing.name}" already exists — offer to unarchive it instead.`
+          : `A ${kindWord} named "${existing.name}" already exists.`,
+      };
+    }
 
-    const count = await prisma.category.count({ where: { kind: args.kind } });
-    const category = await prisma.category.create({
-      data: {
-        name: args.name,
-        kind: args.kind,
-        monthlyTarget: args.monthlyTarget ?? 0,
-        goalTarget: args.goalTarget ?? 0,
-        sortOrder: count,
-      },
-    });
+    const monthlyTarget = Math.max(0, args.monthlyTarget ?? 0);
+    const last = await prisma.category.aggregate({ where: { kind: args.kind }, _max: { sortOrder: true } });
+    let category;
+    try {
+      category = await prisma.category.create({
+        data: {
+          name,
+          kind: args.kind,
+          monthlyTarget,
+          // Same even split as the Categories form, so the 1-15 cutoff doesn't start at 0.
+          firstHalfTarget: Math.round((monthlyTarget / 2) * 100) / 100,
+          goalTarget: args.kind === "SAVINGS" ? Math.max(0, args.goalTarget ?? 0) : 0,
+          sortOrder: (last._max.sortOrder ?? -1) + 1,
+        },
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) return { error: `A category named "${name}" already exists.` };
+      throw error;
+    }
     const activity = await recordActivity({
       entity: "CATEGORY",
       action: "CREATE",
@@ -881,22 +965,40 @@ async function toolManageCategory(args: {
     return { success: true, category: category.name, activityId: activity.id };
   }
 
-  const categories = await prisma.category.findMany({ where: { archived: false } });
-  const category =
-    categories.find((c) => c.name.toLowerCase() === args.name.toLowerCase()) ??
-    categories.find((c) => c.name.toLowerCase().includes(args.name.toLowerCase()));
-  if (!category) return { error: `No category found matching "${args.name}". Use get_budget_progress or get_savings_progress to see the real list.` };
+  // Unarchive has to look among archived categories — they're never in the active list.
+  const categories = await prisma.category.findMany({ where: { archived: args.action === "unarchive" } });
+  const category = matchCategory(categories, args.name);
+  if (!category) {
+    return {
+      error:
+        args.action === "unarchive"
+          ? `No archived category found matching "${args.name}" (or more than one matches — ask which).`
+          : `No single category found matching "${args.name}" (none, or more than one). Use get_budget_progress or get_savings_progress to see the real list, and ask the user if it's ambiguous.`,
+    };
+  }
 
   if (args.action === "set_target") {
     if (args.monthlyTarget === undefined && args.goalTarget === undefined) {
       return { error: "Need a monthlyTarget and/or goalTarget amount." };
     }
     const before = categorySnapshot(category);
+    const oldMonthly = toNumber(category.monthlyTarget);
+    const oldFirstHalf = toNumber(category.firstHalfTarget);
+    const monthlyTarget = Math.max(0, args.monthlyTarget ?? oldMonthly);
+    // Keep the 1-15 / 16-end split in the same proportion when the monthly
+    // target changes (even split if there was none) — leaving firstHalfTarget
+    // as-is could push it above the new monthly target and make the 16-end
+    // cutoff's target negative.
+    const firstHalfTarget =
+      args.monthlyTarget === undefined
+        ? oldFirstHalf
+        : Math.round((oldMonthly > 0 ? (oldFirstHalf / oldMonthly) * monthlyTarget : monthlyTarget / 2) * 100) / 100;
     const updated = await prisma.category.update({
       where: { id: category.id },
       data: {
-        monthlyTarget: args.monthlyTarget ?? toNumber(category.monthlyTarget),
-        goalTarget: args.goalTarget ?? toNumber(category.goalTarget),
+        monthlyTarget,
+        firstHalfTarget: Math.min(firstHalfTarget, monthlyTarget),
+        goalTarget: Math.max(0, args.goalTarget ?? toNumber(category.goalTarget)),
       },
     });
     const activity = await recordActivity({
@@ -946,7 +1048,8 @@ async function toolTransferBetweenAccounts(args: {
     return { error: "fromAccountName and toAccountName resolved to the same account." };
   }
 
-  const date = args.date ? new Date(args.date) : new Date();
+  // Today in Manila, stored like a form-picked date (the server runs in UTC).
+  const date = args.date ? new Date(args.date) : manilaToday();
 
   const tx = await prisma.transaction.create({
     data: {

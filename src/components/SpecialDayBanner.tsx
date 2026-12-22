@@ -1,6 +1,7 @@
 import dayjs from "dayjs";
+import { manilaToday } from "@/lib/dates";
 
-function getSpecialDay(now = dayjs()) {
+function getSpecialDay(now = dayjs(manilaToday())) {
   const day = now.date();
   const month = now.month() + 1;
 

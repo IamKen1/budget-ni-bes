@@ -1,4 +1,5 @@
 import dayjs from "dayjs";
+import { manilaToday } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
 import type { Account, Category, LoanPayment, Person, Transaction } from "@/generated/prisma/client";
 
@@ -10,7 +11,9 @@ function toNumber(value: unknown): number {
 
 export type DateRange = { start: Date; end: Date; label: string };
 
-export function monthRange(reference: Date = new Date()): DateRange {
+// Defaults use Manila's "today" (see lib/dates.ts) — the server runs in UTC,
+// which would keep showing the previous day/cutoff until 8 AM Manila.
+export function monthRange(reference: Date = manilaToday()): DateRange {
   const d = dayjs(reference);
   return {
     start: d.startOf("month").toDate(),
@@ -109,12 +112,12 @@ export function resolveCutoff(reference: Date, advances: CutoffAdvanceRow[]): Cu
 }
 
 /** The normal-schedule cutoff (no early starts). Prefer getCurrentCutoff(). */
-export function cutoffRange(reference: Date = new Date()): CutoffInfo {
+export function cutoffRange(reference: Date = manilaToday()): CutoffInfo {
   return resolveCutoff(reference, []);
 }
 
 /** The real current cutoff, with any early starts (CutoffAdvance) applied. */
-export async function getCurrentCutoff(reference: Date = new Date()): Promise<CutoffInfo> {
+export async function getCurrentCutoff(reference: Date = manilaToday()): Promise<CutoffInfo> {
   const ref = dayjs(reference);
   const advances = await prisma.cutoffAdvance.findMany({
     where: {
@@ -258,7 +261,7 @@ export async function getMonthlyAccountBalanceHistory(): Promise<{
   };
 
   const firstMonth = dayjs(transactions[0].date).startOf("month");
-  const lastMonth = dayjs().startOf("month");
+  const lastMonth = dayjs(manilaToday()).startOf("month");
 
   const rows: MonthlyBalanceRow[] = [];
   let txIndex = 0;

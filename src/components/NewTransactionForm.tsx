@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { EntryType, Person } from "@/generated/prisma/client";
 import type { SerializedAccount, SerializedCategory } from "@/lib/queries";
@@ -38,6 +38,8 @@ export function NewTransactionForm({
   const [entryType, setEntryType] = useState<EntryType>("EXPENSE");
   const [person, setPerson] = useState<Person>("SHARED");
   const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
 
   const categoryKind = entryType === "EXPENSE" ? "EXPENSE" : entryType === "SAVINGS_DEPOSIT" || entryType === "SAVINGS_WITHDRAW" ? "SAVINGS" : null;
   const filteredCategories = useMemo(
@@ -47,7 +49,28 @@ export function NewTransactionForm({
   const toAccountOptions = accounts.filter((a) => a.id !== accountId);
 
   return (
-    <form action={createTransaction} className="flex flex-col gap-5">
+    <form
+      onSubmit={(e) => {
+        // onSubmit, not action: an action form is reset as soon as it runs,
+        // which would wipe the amount/note when the server rejects it.
+        e.preventDefault();
+        const formData = new FormData(e.currentTarget);
+        setError(null);
+        startTransition(async () => {
+          try {
+            const result = await createTransaction(formData);
+            if (result.error || !result.activityId) {
+              setError(result.error ?? "Couldn't save that transaction.");
+              return;
+            }
+            router.push(`/transactions?logged=${result.activityId}`);
+          } catch {
+            setError("Couldn't save — check your connection and try again.");
+          }
+        });
+      }}
+      className="flex flex-col gap-5"
+    >
       <div className="flex items-center justify-between pt-2">
         <button
           type="button"
@@ -193,11 +216,14 @@ export function NewTransactionForm({
         )}
       </div>
 
+      {error && <p className="text-center text-sm font-medium text-red-600 dark:text-red-400">{error}</p>}
+
       <button
         type="submit"
-        className="w-full rounded-2xl bg-emerald-600 py-4 text-base font-semibold text-white shadow-sm shadow-emerald-600/20 transition active:scale-[0.98] active:bg-emerald-700"
+        disabled={isPending}
+        className="w-full rounded-2xl bg-emerald-600 py-4 text-base font-semibold text-white shadow-sm shadow-emerald-600/20 transition active:scale-[0.98] active:bg-emerald-700 disabled:opacity-60"
       >
-        Save Transaction
+        {isPending ? "Saving…" : "Save Transaction"}
       </button>
     </form>
   );

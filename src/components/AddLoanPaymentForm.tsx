@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, useTransition } from "react";
 import type { Person } from "@/generated/prisma/client";
 import type { SerializedAccount, SerializedCategory } from "@/lib/queries";
 import { createLoanPayment } from "@/lib/actions/loans";
@@ -21,16 +21,33 @@ export function AddLoanPaymentForm({
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [person, setPerson] = useState<Person>("SHARED");
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
   const { showUndo } = useUndoToast();
 
   return (
     <form
       ref={formRef}
-      action={async (formData) => {
-        const result = await createLoanPayment(formData);
-        if (result?.activityId) showUndo(result.activityId, "Upcoming payment added");
-        formRef.current?.reset();
-        setPerson("SHARED");
+      onSubmit={(e) => {
+        // onSubmit, not action: React resets an action form as soon as it
+        // runs, which would wipe what they typed when the save fails.
+        e.preventDefault();
+        const formData = new FormData(e.currentTarget);
+        setError(null);
+        startTransition(async () => {
+          try {
+            const result = await createLoanPayment(formData);
+            if (result.error) {
+              setError(result.error);
+              return;
+            }
+            if (result.activityId) showUndo(result.activityId, "Upcoming payment added");
+            formRef.current?.reset();
+            setPerson("SHARED");
+          } catch {
+            setError("Couldn't save — check your connection and try again.");
+          }
+        });
       }}
       className="flex flex-col gap-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
     >
@@ -121,11 +138,13 @@ export function AddLoanPaymentForm({
       </div>
       <input type="hidden" name="person" value={person} />
 
+      {error && <p className="text-xs font-medium text-red-600 dark:text-red-400">{error}</p>}
       <button
         type="submit"
-        className="w-full rounded-xl bg-zinc-900 py-2.5 text-sm font-semibold text-white transition active:scale-[0.98] dark:bg-zinc-100 dark:text-zinc-900"
+        disabled={isPending}
+        className="w-full rounded-xl bg-zinc-900 py-2.5 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
       >
-        Add Upcoming Payment
+        {isPending ? "Saving…" : "Add Upcoming Payment"}
       </button>
     </form>
   );

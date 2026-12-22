@@ -33,9 +33,14 @@ export function EditAccountName({ accountId, name }: { accountId: string; name: 
   return (
     <div className="flex flex-col gap-1">
       <form
-        action={async (formData) => {
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const formData = new FormData(e.currentTarget);
           setError(null);
-          const result = await updateAccountName(formData);
+          const result = await updateAccountName(formData).catch(() => ({
+            error: "Couldn't save — try again.",
+            activityId: undefined,
+          }));
           if (result?.error) {
             setError(result.error);
             return;
@@ -51,6 +56,7 @@ export function EditAccountName({ accountId, name }: { accountId: string; name: 
           name="name"
           defaultValue={name}
           autoFocus
+          required
           maxLength={60}
           className="w-32 rounded-lg border border-zinc-200 bg-white px-2 py-1 text-sm outline-none focus:border-emerald-500 dark:border-zinc-800 dark:bg-zinc-950"
         />

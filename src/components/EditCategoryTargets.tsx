@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { updateCategoryTargets } from "@/lib/actions/categories";
 import { useUndoToast } from "@/components/ToastContext";
 import { formatMoney } from "@/lib/format";
@@ -31,6 +31,8 @@ export function EditCategoryTargets({
   const [committed, setCommitted] = useState(isCommittedSpend ?? false);
   const [monthly, setMonthly] = useState(String(monthlyTarget));
   const [firstHalf, setFirstHalf] = useState(String(firstHalfTarget ?? ""));
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
   const { showUndo } = useUndoToast();
 
   const hasCutoff = firstHalfTarget !== undefined;
@@ -51,10 +53,23 @@ export function EditCategoryTargets({
 
   return (
     <form
-      action={async (formData) => {
-        const result = await updateCategoryTargets(formData);
-        if (result?.activityId) showUndo(result.activityId, "Targets updated");
-        close();
+      onSubmit={(e) => {
+        e.preventDefault();
+        const formData = new FormData(e.currentTarget);
+        setError(null);
+        startTransition(async () => {
+          try {
+            const result = await updateCategoryTargets(formData);
+            if (result.error) {
+              setError(result.error);
+              return;
+            }
+            if (result.activityId) showUndo(result.activityId, "Targets updated");
+            close();
+          } catch {
+            setError("Couldn't save — try again.");
+          }
+        });
       }}
       className="flex flex-col gap-3 rounded-xl bg-zinc-50 p-3 dark:bg-zinc-950/60"
     >
@@ -135,6 +150,8 @@ export function EditCategoryTargets({
         </label>
       )}
 
+      {error && <p className="text-xs font-medium text-red-500">{error}</p>}
+
       <div className="flex justify-end gap-2">
         <button
           type="button"
@@ -145,9 +162,10 @@ export function EditCategoryTargets({
         </button>
         <button
           type="submit"
-          className="rounded-full bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition active:scale-95"
+          disabled={isPending}
+          className="rounded-full bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition active:scale-95 disabled:opacity-50"
         >
-          Save
+          {isPending ? "Saving…" : "Save"}
         </button>
       </div>
     </form>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { updateAccountTarget } from "@/lib/actions/accounts";
 import { useUndoToast } from "@/components/ToastContext";
 
@@ -14,6 +14,8 @@ export function EditAccountTarget({
   openingBalance: number;
 }) {
   const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
   const { showUndo } = useUndoToast();
 
   if (!open) {
@@ -30,10 +32,23 @@ export function EditAccountTarget({
 
   return (
     <form
-      action={async (formData) => {
-        const result = await updateAccountTarget(formData);
-        if (result?.activityId) showUndo(result.activityId, "Target updated");
-        setOpen(false);
+      onSubmit={(e) => {
+        e.preventDefault();
+        const formData = new FormData(e.currentTarget);
+        setError(null);
+        startTransition(async () => {
+          try {
+            const result = await updateAccountTarget(formData);
+            if (result.error) {
+              setError(result.error);
+              return;
+            }
+            if (result.activityId) showUndo(result.activityId, "Target updated");
+            setOpen(false);
+          } catch {
+            setError("Couldn't save — try again.");
+          }
+        });
       }}
       className="flex flex-wrap items-center gap-2"
     >
@@ -59,10 +74,22 @@ export function EditAccountTarget({
       />
       <button
         type="submit"
-        className="rounded-full bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition active:scale-95"
+        disabled={isPending}
+        className="rounded-full bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition active:scale-95 disabled:opacity-50"
       >
-        Save
+        {isPending ? "Saving…" : "Save"}
       </button>
+      <button
+        type="button"
+        onClick={() => {
+          setError(null);
+          setOpen(false);
+        }}
+        className="text-xs text-zinc-400"
+      >
+        Cancel
+      </button>
+      {error && <p className="w-full text-xs text-red-500">{error}</p>}
     </form>
   );
 }

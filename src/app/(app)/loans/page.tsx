@@ -11,7 +11,8 @@ export default async function LoansPage() {
   ]);
 
   const activeAccounts = accounts.filter((a) => !a.archived);
-  const activeCategories = categories.filter((c) => !c.archived);
+  // Paying a loan posts an EXPENSE, so only expense categories make sense here.
+  const activeCategories = categories.filter((c) => !c.archived && c.kind === "EXPENSE");
   // getLoanPaymentsByMonth returns soonest-due-month first (needed by the
   // dashboard's "find the nearest unpaid month" logic) — this page wants the
   // opposite, newest month on top, so reverse just for display here.

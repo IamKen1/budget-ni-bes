@@ -1,5 +1,6 @@
 import Link from "next/link";
 import dayjs from "dayjs";
+import { manilaToday } from "@/lib/dates";
 import {
   getAccountsWithBalances,
   getExpenseCategoriesWithProgress,
@@ -41,7 +42,7 @@ function SectionHeader({ title, href, linkLabel }: { title: string; href?: strin
 
 function dayHeading(date: Date): string {
   const d = dayjs(date).startOf("day");
-  const today = dayjs().startOf("day");
+  const today = dayjs(manilaToday()).startOf("day");
   if (d.isSame(today)) return "Today";
   if (d.isSame(today.subtract(1, "day"))) return "Yesterday";
   return d.format("MMM D");
@@ -119,7 +120,7 @@ export default async function DashboardPage({
   const budgetPreview = [...attention, ...onTrack.filter((c) => c.status !== "none")].slice(0, 4);
   const budgetedCount = expenseCategories.filter((c) => c.periodTarget > 0).length;
 
-  const today = dayjs().startOf("day");
+  const today = dayjs(manilaToday()).startOf("day");
   const unpaid = loanGroups.flatMap((g) => g.payments).filter((p) => !p.paid);
   // Due dates group literally ("1-15" includes the 15th — see literalCutoffHalf in queries.ts),
   // unlike spending periods, where day 15 already belongs to the second half.

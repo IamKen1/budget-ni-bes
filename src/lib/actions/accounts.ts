@@ -7,20 +7,58 @@ import { recordActivity } from "@/lib/actions/activity";
 import { accountSnapshot } from "@/lib/activity-snapshots";
 
 const accountSchema = z.object({
-  name: z.string().min(1),
+  name: z.string().trim().min(1, "Enter an account name.").max(60, "Account name is too long."),
   type: z.enum(["BANK", "CASH", "EWALLET"]),
+  openingBalance: z.coerce.number().min(0).optional(),
 });
 
-export async function createAccount(formData: FormData) {
-  const parsed = accountSchema.parse({
-    name: formData.get("name"),
-    type: formData.get("type"),
-  });
+/** Case-insensitive name lookup — "maribank" and "Maribank" are the same account to a human,
+ * and the DB's unique constraint would otherwise throw a raw error on an exact match. */
+async function findAccountByName(name: string) {
+  return prisma.account.findFirst({ where: { name: { equals: name, mode: "insensitive" } } });
+}
 
-  const count = await prisma.account.count();
-  const account = await prisma.account.create({
-    data: { name: parsed.name, type: parsed.type, sortOrder: count },
+function isUniqueViolation(error: unknown) {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
+}
+
+export async function createAccount(formData: FormData): Promise<{ activityId?: string; error?: string }> {
+  const parsed = accountSchema.safeParse({
+    name: formData.get("name") ?? "",
+    type: formData.get("type"),
+    openingBalance: formData.get("openingBalance") || undefined,
   });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the account details." };
+  const data = parsed.data;
+
+  const existing = await findAccountByName(data.name);
+  if (existing) {
+    return {
+      error: existing.archived
+        ? `"${existing.name}" already exists but is archived — restore it instead.`
+        : `An account named "${existing.name}" already exists.`,
+    };
+  }
+
+  // max+1 rather than count: after an undo/delete, count can collide with an
+  // existing sortOrder, and two equal sortOrders make Move up/down do nothing.
+  const last = await prisma.account.aggregate({ _max: { sortOrder: true } });
+
+  let account;
+  try {
+    account = await prisma.account.create({
+      data: {
+        name: data.name,
+        type: data.type,
+        openingBalance: data.openingBalance ?? 0,
+        sortOrder: (last._max.sortOrder ?? -1) + 1,
+      },
+    });
+  } catch (error) {
+    // Two taps (or two phones) racing to add the same name.
+    if (isUniqueViolation(error)) return { error: `An account named "${data.name}" already exists.` };
+    throw error;
+  }
 
   const activity = await recordActivity({
     entity: "ACCOUNT",
@@ -30,8 +68,7 @@ export async function createAccount(formData: FormData) {
     after: accountSnapshot(account),
   });
 
-  revalidatePath("/accounts");
-  revalidatePath("/");
+  revalidatePath("/", "layout");
 
   return { activityId: activity.id };
 }
@@ -51,8 +88,9 @@ export async function toggleArchiveAccount(id: string, archived: boolean) {
     after: accountSnapshot(account),
   });
 
-  revalidatePath("/accounts");
-  revalidatePath("/");
+  // Account lists feed every page's pickers (new/edit transaction, loans),
+  // so refresh them all, not just /accounts.
+  revalidatePath("/", "layout");
 
   return { activityId: activity.id };
 }
@@ -63,23 +101,31 @@ const nameSchema = z.object({
 });
 
 export async function updateAccountName(formData: FormData) {
-  const parsed = nameSchema.parse({
+  const result = nameSchema.safeParse({
     id: formData.get("id"),
-    name: formData.get("name"),
+    name: formData.get("name") ?? "",
   });
+  if (!result.success) return { error: "Enter a name (up to 60 characters)." };
+  const parsed = result.data;
 
   const before = await prisma.account.findUnique({ where: { id: parsed.id } });
   if (!before) return { error: "Account not found." };
 
-  const existing = await prisma.account.findUnique({ where: { name: parsed.name } });
+  const existing = await findAccountByName(parsed.name);
   if (existing && existing.id !== parsed.id) {
-    return { error: `An account named "${parsed.name}" already exists.` };
+    return { error: `An account named "${existing.name}" already exists.` };
   }
 
-  const account = await prisma.account.update({
-    where: { id: parsed.id },
-    data: { name: parsed.name },
-  });
+  let account;
+  try {
+    account = await prisma.account.update({
+      where: { id: parsed.id },
+      data: { name: parsed.name },
+    });
+  } catch (error) {
+    if (isUniqueViolation(error)) return { error: `An account named "${parsed.name}" already exists.` };
+    throw error;
+  }
 
   const activity = await recordActivity({
     entity: "ACCOUNT",
@@ -90,10 +136,9 @@ export async function updateAccountName(formData: FormData) {
     after: accountSnapshot(account),
   });
 
-  revalidatePath("/accounts");
-  revalidatePath("/accounts/history");
-  revalidatePath("/transactions");
-  revalidatePath("/");
+  // Account lists feed every page's pickers (new/edit transaction, loans),
+  // so refresh them all, not just /accounts.
+  revalidatePath("/", "layout");
 
   return { activityId: activity.id };
 }
@@ -106,16 +151,22 @@ export async function moveAccount(id: string, direction: "up" | "down") {
   const swapIndex = direction === "up" ? index - 1 : index + 1;
   if (swapIndex < 0 || swapIndex >= accounts.length) return {};
 
-  const current = accounts[index];
-  const swapWith = accounts[swapIndex];
+  // Rewrite every sortOrder as its position after the swap, instead of swapping
+  // the two values: if two accounts ever share a sortOrder (older data, or one
+  // added after an undo), swapping equal numbers would silently do nothing.
+  const reordered = [...accounts];
+  [reordered[index], reordered[swapIndex]] = [reordered[swapIndex], reordered[index]];
 
-  await prisma.$transaction([
-    prisma.account.update({ where: { id: current.id }, data: { sortOrder: swapWith.sortOrder } }),
-    prisma.account.update({ where: { id: swapWith.id }, data: { sortOrder: current.sortOrder } }),
-  ]);
+  await prisma.$transaction(
+    reordered
+      .map((a, i) => ({ a, i }))
+      .filter(({ a, i }) => a.sortOrder !== i)
+      .map(({ a, i }) => prisma.account.update({ where: { id: a.id }, data: { sortOrder: i } }))
+  );
 
-  revalidatePath("/accounts");
-  revalidatePath("/");
+  // Account lists feed every page's pickers (new/edit transaction, loans),
+  // so refresh them all, not just /accounts.
+  revalidatePath("/", "layout");
 
   return {};
 }
@@ -127,11 +178,13 @@ const targetSchema = z.object({
 });
 
 export async function updateAccountTarget(formData: FormData) {
-  const parsed = targetSchema.parse({
+  const result = targetSchema.safeParse({
     id: formData.get("id"),
-    monthlyTarget: formData.get("monthlyTarget"),
+    monthlyTarget: formData.get("monthlyTarget") || 0,
     openingBalance: formData.get("openingBalance") || undefined,
   });
+  if (!result.success) return { error: "Amounts can't be negative." };
+  const parsed = result.data;
 
   const before = await prisma.account.findUnique({ where: { id: parsed.id } });
   if (!before) return { error: "Account not found." };
@@ -153,8 +206,9 @@ export async function updateAccountTarget(formData: FormData) {
     after: accountSnapshot(account),
   });
 
-  revalidatePath("/accounts");
-  revalidatePath("/");
+  // Account lists feed every page's pickers (new/edit transaction, loans),
+  // so refresh them all, not just /accounts.
+  revalidatePath("/", "layout");
 
   return { activityId: activity.id };
 }

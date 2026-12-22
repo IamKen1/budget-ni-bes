@@ -190,7 +190,22 @@ export async function scanSheet(formData: FormData): Promise<ScanResult> {
 
   for (const row of parsedRows) {
     const account = accountByName.get(row.accountName);
-    if (!account) continue;
+    if (!account) {
+      // The sheet's account isn't in the app under that exact name (renamed
+      // or never added). Report it as missing rather than skipping it — a
+      // skip still counted the row as "matched" and hid real gaps.
+      missingFromApp.push({
+        row: row.rowNumber,
+        date: dayjs(row.date).format("YYYY-MM-DD"),
+        account: row.accountName,
+        entryType: row.entryType,
+        category: row.categoryName,
+        amount: row.amount,
+        note: row.note,
+        isSalaryIncome: row.isSalaryIncome,
+      });
+      continue;
+    }
 
     const dayStart = dayjs(row.date).startOf("day").toDate();
     const dayEnd = dayjs(row.date).endOf("day").toDate();
@@ -274,16 +289,19 @@ export async function scanSheet(formData: FormData): Promise<ScanResult> {
  * names) and resolves the category by name/kind, same fuzzy rule used elsewhere. */
 export async function logScannedRow(row: ScanRow): Promise<{ success?: true; activityId?: string; error?: string }> {
   const account = await prisma.account.findUnique({ where: { name: row.account } });
-  if (!account) return { error: `Account "${row.account}" not found.` };
+  if (!account) return { error: `No account named "${row.account}" in the app — add or rename it first.` };
+  if (account.archived) return { error: `"${account.name}" is archived — restore it first.` };
 
   let categoryId: string | null = null;
   if (row.category && (row.entryType === "EXPENSE" || row.entryType === "SAVINGS_DEPOSIT" || row.entryType === "SAVINGS_WITHDRAW")) {
     const kind = row.entryType === "EXPENSE" ? "EXPENSE" : "SAVINGS";
-    const categories = await prisma.category.findMany({ where: { kind } });
+    // Active categories only, and a partial match only when it's unambiguous.
+    const categories = await prisma.category.findMany({ where: { kind, archived: false } });
+    const target = row.category.toLowerCase();
+    const partial = categories.filter((c) => c.name.toLowerCase().includes(target));
     const category =
-      categories.find((c) => c.name.toLowerCase() === row.category!.toLowerCase()) ??
-      categories.find((c) => c.name.toLowerCase().includes(row.category!.toLowerCase()));
-    if (!category) return { error: `No ${kind.toLowerCase()} category found matching "${row.category}".` };
+      categories.find((c) => c.name.toLowerCase() === target) ?? (partial.length === 1 ? partial[0] : undefined);
+    if (!category) return { error: `No single ${kind.toLowerCase()} category found matching "${row.category}".` };
     categoryId = category.id;
   }
 
@@ -309,10 +327,7 @@ export async function logScannedRow(row: ScanRow): Promise<{ success?: true; act
     after: transactionSnapshot(tx),
   });
 
-  revalidatePath("/");
-  revalidatePath("/transactions");
-  revalidatePath("/accounts");
-  revalidatePath("/categories");
+  revalidatePath("/", "layout");
 
   return { success: true, activityId: activity.id };
 }

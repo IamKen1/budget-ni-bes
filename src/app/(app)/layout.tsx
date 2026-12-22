@@ -7,6 +7,14 @@ import { TransactionDetailProvider } from "@/components/TransactionDetailContext
 import { TransactionDetailModal } from "@/components/TransactionDetailModal";
 import { BalanceVisibilityProvider } from "@/components/BalanceVisibilityContext";
 
+// Every page here reads live data from the database. Without this, pages with
+// no request-time input (/transactions/new, /loans, /accounts, /accounts/history)
+// were prerendered as static HTML at build time, and kept showing that old copy
+// of the account/category lists until some action happened to revalidate that
+// exact path. That's why a new category could be picked in Edit (fetched fresh)
+// but not in New Transaction.
+export const dynamic = "force-dynamic";
+
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <BalanceVisibilityProvider>

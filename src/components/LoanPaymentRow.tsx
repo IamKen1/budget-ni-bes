@@ -6,7 +6,7 @@ import type { SerializedAccount, SerializedCategory, SerializedLoanPayment } fro
 import { deleteLoanPayment, toggleLoanPaymentPaid, updateLoanPayment } from "@/lib/actions/loans";
 import { formatDate } from "@/lib/format";
 import { formatMoney } from "@/lib/format";
-import { personInitial } from "@/lib/labels";
+import { personInitial, personLabel } from "@/lib/labels";
 import { useUndoToast } from "@/components/ToastContext";
 import type { Person } from "@/generated/prisma/client";
 
@@ -25,11 +25,26 @@ export function LoanPaymentRow({
   const { showUndo } = useUndoToast();
 
   if (editing) {
+    // The row's own account/category may have been archived since — keep it in
+    // the list, otherwise the select would silently fall back to the first
+    // option and Save would move the payment somewhere else.
+    const accountOptions = accounts.some((a) => a.id === loan.accountId) ? accounts : [loan.account, ...accounts];
+    const categoryOptions =
+      !loan.category || categories.some((c) => c.id === loan.category!.id)
+        ? categories
+        : [loan.category, ...categories];
     return (
       <form
-        action={async (formData) => {
+        onSubmit={async (e) => {
+          // onSubmit, not action: React resets an action form when it runs,
+          // which would throw away the edits if the save fails.
+          e.preventDefault();
+          const formData = new FormData(e.currentTarget);
           formData.set("id", loan.id);
-          const result = await updateLoanPayment(formData);
+          const result = await updateLoanPayment(formData).catch(() => ({
+            error: "Couldn't save — try again.",
+            activityId: undefined,
+          }));
           if (result?.error) {
             setError(result.error);
             return;
@@ -88,9 +103,9 @@ export function LoanPaymentRow({
             required
             className="w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-sm outline-none focus:border-emerald-500 dark:border-zinc-800 dark:bg-zinc-950"
           >
-            {accounts.map((a) => (
+            {accountOptions.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.name}
+                {a.archived ? `${a.name} (archived)` : a.name}
               </option>
             ))}
           </select>
@@ -100,9 +115,9 @@ export function LoanPaymentRow({
             className="w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-sm outline-none focus:border-emerald-500 dark:border-zinc-800 dark:bg-zinc-950"
           >
             <option value="">No category</option>
-            {categories.map((c) => (
+            {categoryOptions.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.name}
+                {c.archived ? `${c.name} (archived)` : c.name}
               </option>
             ))}
           </select>
@@ -114,7 +129,7 @@ export function LoanPaymentRow({
         >
           {(["SHARED", "JENNA", "KENNETH"] as Person[]).map((p) => (
             <option key={p} value={p}>
-              {p}
+              {personLabel[p]}
             </option>
           ))}
         </select>
@@ -142,73 +157,82 @@ export function LoanPaymentRow({
   }
 
   return (
-    <div
-      className={`flex items-center gap-3 rounded-xl px-2 py-2.5 transition ${
-        isPending ? "opacity-40" : ""
-      } ${loan.paid ? "bg-emerald-50/60 dark:bg-emerald-950/20" : ""}`}
-    >
-      <input
-        type="checkbox"
-        checked={loan.paid}
-        disabled={isPending}
-        aria-label={loan.paid ? "Mark unpaid" : "Mark paid"}
-        onChange={() => {
-          startTransition(async () => {
-            await toggleLoanPaymentPaid(loan.id);
-          });
-        }}
-        className="h-5 w-5 flex-shrink-0 rounded border-zinc-300 text-emerald-600 focus:ring-emerald-500 dark:border-zinc-700"
-      />
-
-      <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-zinc-100 text-[11px] font-semibold text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
-        {personInitial[loan.person]}
-      </span>
-
-      <button
-        type="button"
-        onClick={() => !loan.paid && setEditing(true)}
-        disabled={loan.paid}
-        className="min-w-0 flex-1 text-left"
+    <>
+      <div
+        className={`flex items-center gap-3 rounded-xl px-2 py-2.5 transition ${
+          isPending ? "opacity-40" : ""
+        } ${loan.paid ? "bg-emerald-50/60 dark:bg-emerald-950/20" : ""}`}
       >
-        <p className="truncate text-sm font-medium">
-          {loan.payee}{" "}
-          <span className="font-normal text-zinc-400">· {formatDate(loan.dueDate)}</span>
-        </p>
-        {loan.particulars && <p className="truncate text-xs text-zinc-400">{loan.particulars}</p>}
-      </button>
-
-      <div className="flex-shrink-0 text-right">
-        <p className="text-sm font-semibold">{formatMoney(loan.amount)}</p>
-        {loan.remainingBalance !== null && (
-          <p className="text-xs text-zinc-400">{formatMoney(loan.remainingBalance)} left</p>
-        )}
-      </div>
-
-      <button
-        type="button"
-        aria-label="Delete upcoming payment"
-        disabled={isPending || loan.paid}
-        onClick={() => {
-          if (loan.paid) return;
-          if (confirm(`Delete "${loan.payee}"?`)) {
+        <input
+          type="checkbox"
+          checked={loan.paid}
+          disabled={isPending}
+          aria-label={loan.paid ? "Mark unpaid" : "Mark paid"}
+          onChange={() => {
             startTransition(async () => {
-              const result = await deleteLoanPayment(loan.id);
-              if (result?.activityId) showUndo(result.activityId, "Upcoming payment deleted");
+              const result = await toggleLoanPaymentPaid(loan.id).catch(() => ({
+                error: "Couldn't update — try again.",
+              }));
+              if ("error" in result && result.error) setError(result.error);
             });
-          }
-        }}
-        className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-zinc-300 transition active:scale-90 active:bg-red-50 active:text-red-500 disabled:opacity-30 dark:text-zinc-600 dark:active:bg-red-950/40"
-      >
-        <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4">
-          <path
-            d="M6 7h12M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m-7 0v12a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V7"
-            stroke="currentColor"
-            strokeWidth={1.8}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </button>
-    </div>
+          }}
+          className="h-5 w-5 flex-shrink-0 rounded border-zinc-300 text-emerald-600 focus:ring-emerald-500 dark:border-zinc-700"
+        />
+
+        <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-zinc-100 text-[11px] font-semibold text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
+          {personInitial[loan.person]}
+        </span>
+
+        <button
+          type="button"
+          onClick={() => !loan.paid && setEditing(true)}
+          disabled={loan.paid}
+          className="min-w-0 flex-1 text-left"
+        >
+          <p className="truncate text-sm font-medium">
+            {loan.payee} <span className="font-normal text-zinc-400">· {formatDate(loan.dueDate)}</span>
+          </p>
+          {loan.particulars && <p className="truncate text-xs text-zinc-400">{loan.particulars}</p>}
+        </button>
+
+        <div className="flex-shrink-0 text-right">
+          <p className="text-sm font-semibold">{formatMoney(loan.amount)}</p>
+          {loan.remainingBalance !== null && (
+            <p className="text-xs text-zinc-400">{formatMoney(loan.remainingBalance)} left</p>
+          )}
+        </div>
+
+        <button
+          type="button"
+          aria-label="Delete upcoming payment"
+          disabled={isPending || loan.paid}
+          onClick={() => {
+            if (loan.paid) return;
+            if (confirm(`Delete "${loan.payee}"?`)) {
+              startTransition(async () => {
+                const result = await deleteLoanPayment(loan.id).catch(() => ({
+                  error: "Couldn't delete — try again.",
+                  activityId: undefined,
+                }));
+                if (result.error) setError(result.error);
+                else if (result.activityId) showUndo(result.activityId, "Upcoming payment deleted");
+              });
+            }
+          }}
+          className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-zinc-300 transition active:scale-90 active:bg-red-50 active:text-red-500 disabled:opacity-30 dark:text-zinc-600 dark:active:bg-red-950/40"
+        >
+          <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4">
+            <path
+              d="M6 7h12M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m-7 0v12a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V7"
+              stroke="currentColor"
+              strokeWidth={1.8}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+      </div>
+      {error && <p className="px-2 text-xs text-red-500">{error}</p>}
+    </>
   );
 }

@@ -1,6 +1,7 @@
 "use server";
 
 import dayjs from "dayjs";
+import { manilaTodayISO } from "@/lib/dates";
 import { toolDefinitions, executeTool } from "@/lib/chat/tools";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -421,14 +422,17 @@ export async function sendChatMessage(history: ChatMessage[]): Promise<string> {
     return `Naubos muna yung AI message quota namin for today Bes — magre-reset ito around ${dayjs(soonest).format("h:mm A")}. Subukan ulit mamaya, sorry sa abala!`;
   }
 
-  const chainPositionRef = { current: PROVIDERS.indexOf(available[0]) };
+  // Walk only providers that have an API key — the full PROVIDERS list would
+  // also try ones with no key, wasting retries on guaranteed 401s.
+  const chainPositionRef = { current: configured.indexOf(available[0]) };
 
   const messages: unknown[] = [
     { role: "system", content: SYSTEM_PROMPT },
     // Kept separate from SYSTEM_PROMPT (which is otherwise byte-identical across every
     // call) so the static instructions stay eligible for provider-side prompt caching —
     // only this line changes, and only once a day.
-    { role: "system", content: `Today's date is ${dayjs().format("YYYY-MM-DD (dddd)")}.` },
+    // Manila's date, not the UTC server's — before 8 AM they differ by a day.
+    { role: "system", content: `Today's date is ${dayjs(manilaTodayISO()).format("YYYY-MM-DD (dddd)")}.` },
     ...trimHistory(history).map((m) => ({ role: m.role, content: m.content })),
   ];
 
@@ -442,7 +446,7 @@ export async function sendChatMessage(history: ChatMessage[]): Promise<string> {
 
   try {
     for (let i = 0; i < 10; i++) {
-      const data = await callAi(messages, PROVIDERS, chainPositionRef, exhausted);
+      const data = await callAi(messages, configured, chainPositionRef, exhausted);
       const choice = data.choices?.[0];
       const message = choice?.message;
       if (!message) throw new Error("No response from AI provider.");
@@ -452,13 +456,6 @@ export async function sendChatMessage(history: ChatMessage[]): Promise<string> {
         | undefined;
 
       if (!toolCalls || toolCalls.length === 0) {
-        if (anyToolCalled) {
-          revalidatePath("/");
-          revalidatePath("/transactions");
-          revalidatePath("/accounts");
-          revalidatePath("/categories");
-          revalidatePath("/settings");
-        }
         return message.content ? stripMarkdown(message.content) : "Sorry Bes, wala akong masabi diyan.";
       }
 
@@ -520,5 +517,12 @@ export async function sendChatMessage(history: ChatMessage[]): Promise<string> {
       return `Naubos muna yung AI message quota namin Bes — subukan ulit sa ${waitLabel}, sorry sa abala!`;
     }
     return "Medyo nag-glitch ako dyan Bes — pwede mo bang subukan ulit?";
+  } finally {
+    // In finally, not just on a clean reply: a tool can save something (e.g.
+    // a new category) and then the next AI call fails or hits the step limit.
+    // Skipping the refresh then left the new item missing from every page's
+    // pickers. The "layout" form covers every page, including /loans and
+    // /transactions/new, which the old allowlist missed.
+    if (anyToolCalled) revalidatePath("/", "layout");
   }
 }
