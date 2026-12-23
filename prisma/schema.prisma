@@ -55,6 +55,8 @@ model Account {
   archived  Boolean     @default(false)
   sortOrder Int         @default(0)
   createdAt DateTime    @default(now())
+  /// Set on every change; phones pull rows changed since their last sync by this.
+  updatedAt      DateTime    @default(now()) @updatedAt
   /// Monthly budget deposit target for this account (e.g. salary budgeted into
   /// the spending account each month). 0 = no target set.
   monthlyTarget Decimal @default(0) @db.Decimal(12, 2)
@@ -96,6 +98,8 @@ model Category {
   archived      Boolean      @default(false)
   sortOrder     Int          @default(0)
   createdAt     DateTime     @default(now())
+  /// Set on every change; phones pull rows changed since their last sync by this.
+  updatedAt        DateTime     @default(now()) @updatedAt
 
   transactions Transaction[]
   categoryHints CategoryHint[]
@@ -110,6 +114,8 @@ model CategoryHint {
   categoryId String
   category   Category @relation(fields: [categoryId], references: [id])
   createdAt  DateTime @default(now())
+  /// Set on every change; phones pull rows changed since their last sync by this.
+  updatedAt  DateTime @default(now()) @updatedAt
 }
 
 model Transaction {
@@ -199,6 +205,36 @@ model CutoffAdvance {
   boundary  DateTime @unique
   startsOn  DateTime
   createdAt DateTime @default(now())
+  /// Set on every change; phones pull rows changed since their last sync by this.
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+/// A row deleted from a synced table, so the phone app can delete its copy too.
+/// Filled by database triggers, not app code: every DELETE on Account, Category,
+/// CategoryHint, Transaction, LoanPayment or CutoffAdvance adds a row here, and
+/// re-inserting the same id (Undo of a delete) removes it again. The triggers
+/// live in prisma/sql/sync-triggers.sql (db push doesn't manage triggers).
+model SyncTombstone {
+  /// Table name of the deleted row, e.g. "Transaction".
+  model     String
+  /// The deleted row's id.
+  id        String
+  deletedAt DateTime @default(now())
+
+  @@id([model, id])
+  @@index([deletedAt])
+}
+
+/// A phone paired with the app (the native Android app). Pairing takes the app
+/// passcode once and hands the phone a long-lived token; only its SHA-256 hash
+/// is stored. Revoking (from the phone or from Settings) locks that phone out.
+model Device {
+  id         String    @id @default(cuid())
+  name       String
+  tokenHash  String    @unique
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime?
+  revokedAt  DateTime?
 }
 
 /// Remembers when a Bes AI provider (Groq/Gemini) last hit a quota/rate-limit error,

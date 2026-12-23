@@ -10,6 +10,17 @@ import dayjs from "dayjs";
 import { describeModels } from "@/lib/ai/models";
 import { prisma } from "@/lib/prisma";
 import { AiModelsCard, type AiModelRow } from "@/components/AiModelsCard";
+import { DevicesCard } from "@/components/DevicesCard";
+
+// The server runs in UTC; show times as the family sees them.
+const MANILA_DAY = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Manila", month: "short", day: "numeric", year: "numeric" });
+const MANILA_TIME = new Intl.DateTimeFormat("en-US", {
+  timeZone: "Asia/Manila",
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
 
 const AI_PROVIDERS: Record<string, { label: string; purpose: string }> = {
   groq: { label: "Groq", purpose: "chat" },
@@ -53,10 +64,11 @@ export default async function SettingsPage({
   const aiModelRows = await getAiModelRows();
   const { page: pageParam } = await searchParams;
   const page = Math.max(1, Number(pageParam) || 1);
-  const [activity, cutoff, advances] = await Promise.all([
+  const [activity, cutoff, advances, devices] = await Promise.all([
     getRecentActivity(page, 5),
     getCurrentCutoff(),
     getCutoffAdvances(),
+    prisma.device.findMany({ where: { revokedAt: null }, orderBy: { createdAt: "asc" } }),
   ]);
   const nextCutoff = describeCutoff(nextCutoffBoundary(cutoff.boundary));
 
@@ -143,6 +155,23 @@ export default async function SettingsPage({
           Bes AI finds working free models by itself and switches when one stops working. Nothing to set by hand.
         </p>
         <AiModelsCard rows={aiModelRows} />
+      </section>
+
+      <section>
+        <h2 className="px-1 pb-2 text-sm font-semibold text-zinc-500 dark:text-zinc-400">
+          Phones
+        </h2>
+        <p className="px-1 pb-2 text-xs text-zinc-400">
+          Phones paired with the Android app. Remove one you lost or replaced.
+        </p>
+        <DevicesCard
+          rows={devices.map((d) => ({
+            id: d.id,
+            name: d.name,
+            paired: MANILA_DAY.format(d.createdAt),
+            lastSeen: d.lastSeenAt ? MANILA_TIME.format(d.lastSeenAt) : null,
+          }))}
+        />
       </section>
 
       <section>

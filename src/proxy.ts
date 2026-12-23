@@ -8,6 +8,12 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith("/login") ||
     pathname.startsWith("/api/login") ||
     pathname.startsWith("/api/ping") ||
+    // The phone app's API: no session cookie, each route checks its own
+    // bearer token (withDevice in src/lib/device-auth.ts) or, for pairing,
+    // the passcode.
+    pathname.startsWith("/api/device/") ||
+    pathname.startsWith("/api/sync/") ||
+    pathname.startsWith("/api/bes/") ||
     pathname.startsWith("/_next") ||
     pathname.startsWith("/favicon")
   ) {
