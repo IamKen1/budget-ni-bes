@@ -132,6 +132,7 @@ export default async function SettingsPage({
         </p>
         <a
           href="/download/android"
+          download="budget-ni-bes.apk"
           className="mb-3 flex items-center justify-between gap-3 rounded-2xl bg-emerald-700 px-4 py-3 text-white shadow-sm active:opacity-80"
         >
           <span>
