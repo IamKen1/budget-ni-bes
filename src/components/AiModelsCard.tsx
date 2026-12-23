@@ -9,6 +9,8 @@ export type AiModelRow = {
   purpose: string;
   models: string[];
   checked: string;
+  /** ISO time of `checked`, for clients that format it in their own time zone. */
+  checkedAt: string;
   note: string | null;
   paused: number;
 };

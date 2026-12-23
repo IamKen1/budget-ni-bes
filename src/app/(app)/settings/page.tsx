@@ -7,9 +7,9 @@ import { logout } from "@/lib/actions/session";
 import { AdvanceCutoffForm } from "@/components/AdvanceCutoffForm";
 import { describeCutoff, getCurrentCutoff, getCutoffAdvances, nextCutoffBoundary } from "@/lib/queries";
 import dayjs from "dayjs";
-import { describeModels } from "@/lib/ai/models";
+import { getAiModelRows } from "@/lib/ai/model-rows";
 import { prisma } from "@/lib/prisma";
-import { AiModelsCard, type AiModelRow } from "@/components/AiModelsCard";
+import { AiModelsCard } from "@/components/AiModelsCard";
 import { DevicesCard } from "@/components/DevicesCard";
 
 // The server runs in UTC; show times as the family sees them.
@@ -21,40 +21,6 @@ const MANILA_TIME = new Intl.DateTimeFormat("en-US", {
   hour: "numeric",
   minute: "2-digit",
 });
-
-const AI_PROVIDERS: Record<string, { label: string; purpose: string }> = {
-  groq: { label: "Groq", purpose: "chat" },
-  gemini: { label: "Google Gemini", purpose: "chat, receipts" },
-  openrouter: { label: "OpenRouter", purpose: "chat backup" },
-  huggingface: { label: "Hugging Face", purpose: "chat backup" },
-  "openrouter-vision": { label: "OpenRouter", purpose: "receipts backup" },
-  "groq-stt": { label: "Groq Whisper", purpose: "voice" },
-};
-
-async function getAiModelRows(): Promise<AiModelRow[]> {
-  const [models, paused] = await Promise.all([
-    describeModels(),
-    prisma.aiProviderStatus.findMany({ where: { retryAfter: { gt: new Date() } } }),
-  ]);
-  const order = Object.keys(AI_PROVIDERS);
-  return models
-    .sort((a, b) => order.indexOf(a.provider) - order.indexOf(b.provider))
-    .map((m) => {
-      const caps = Object.values(m.limits);
-      const small = caps.length > 0 && Math.max(...caps) < 12_000;
-      return {
-        provider: m.provider,
-        label: AI_PROVIDERS[m.provider]?.label ?? m.provider,
-        purpose: AI_PROVIDERS[m.provider]?.purpose ?? "",
-        models: m.models,
-        checked: dayjs(m.checkedAt).format("MMM D, h:mm A"),
-        note: small
-          ? `Free tier takes up to ${Math.round(Math.max(...caps) / 1000)}k tokens a request: too small for a chat, used for the daily brief`
-          : null,
-        paused: paused.filter((p) => p.provider.startsWith(`${m.provider}:`)).length,
-      };
-    });
-}
 
 export default async function SettingsPage({
   searchParams,
@@ -164,6 +130,18 @@ export default async function SettingsPage({
         <p className="px-1 pb-2 text-xs text-zinc-400">
           Phones paired with the Android app. Remove one you lost or replaced.
         </p>
+        <a
+          href="/download/android"
+          className="mb-3 flex items-center justify-between gap-3 rounded-2xl bg-emerald-700 px-4 py-3 text-white shadow-sm active:opacity-80"
+        >
+          <span>
+            <span className="block text-sm font-semibold">Download the Android app</span>
+            <span className="block text-[0.6875rem] text-emerald-100">
+              Open this on the phone, install the APK, then pair with the passcode.
+            </span>
+          </span>
+          <span aria-hidden className="text-lg font-semibold">↓</span>
+        </a>
         <DevicesCard
           rows={devices.map((d) => ({
             id: d.id,
