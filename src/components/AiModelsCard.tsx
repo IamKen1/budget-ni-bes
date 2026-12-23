@@ -25,14 +25,18 @@ export function AiModelsCard({ rows }: { rows: AiModelRow[] }) {
       <ul>
         {rows.map((r) => (
           <li key={r.provider} className="border-b border-zinc-100 px-4 py-3 last:border-b-0 dark:border-zinc-800">
-            <div className="flex items-baseline justify-between gap-2">
-              <p className="text-sm font-medium">
+            <div className="flex items-center gap-2">
+              <span
+                aria-hidden
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${r.models.length > 0 ? "bg-emerald-500" : "bg-amber-500"}`}
+              />
+              <p className="min-w-0 flex-1 truncate text-sm font-medium">
                 {r.label} <span className="text-xs font-normal text-zinc-400">· {r.purpose}</span>
               </p>
-              <p className="shrink-0 text-[0.6875rem] text-zinc-400">Checked {r.checked}</p>
             </div>
+            <p className="mt-0.5 pl-3.5 text-[0.6875rem] text-zinc-400">Checked {r.checked}</p>
             {r.models.length > 0 ? (
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
+              <div className="mt-2 flex flex-wrap gap-1.5 pl-3.5">
                 {r.models.map((m) => (
                   <span
                     key={m}
@@ -43,17 +47,17 @@ export function AiModelsCard({ rows }: { rows: AiModelRow[] }) {
                 ))}
               </div>
             ) : (
-              <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">No working model found.</p>
+              <p className="mt-1 pl-3.5 text-xs text-amber-600 dark:text-amber-400">No working model found.</p>
             )}
             {(r.note || r.paused > 0) && (
-              <p className="mt-1.5 text-[0.6875rem] text-zinc-400">
+              <p className="mt-1.5 pl-3.5 text-[0.6875rem] leading-snug text-zinc-400">
                 {[r.note, r.paused > 0 ? `${r.paused} paused for now (limit reached)` : null].filter(Boolean).join(" · ")}
               </p>
             )}
           </li>
         ))}
       </ul>
-      <div className="flex items-center justify-between gap-3 border-t border-zinc-100 px-4 py-3 dark:border-zinc-800">
+      <div className="flex items-center justify-between gap-3 border-t border-zinc-100 bg-zinc-50/60 px-4 py-2.5 dark:border-zinc-800 dark:bg-zinc-900">
         <p className="text-xs text-zinc-400">{error ?? "Re-check if Bes AI keeps failing."}</p>
         <button
           type="button"
@@ -65,7 +69,7 @@ export function AiModelsCard({ rows }: { rows: AiModelRow[] }) {
               if (result.error) setError(result.error);
             })
           }
-          className="shrink-0 rounded-full bg-zinc-900 px-3.5 py-1.5 text-xs font-semibold text-white transition active:scale-95 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
+          className="shrink-0 rounded-full bg-zinc-100 px-3.5 py-1.5 text-xs font-semibold text-zinc-700 transition active:scale-95 disabled:opacity-50 dark:bg-zinc-800 dark:text-zinc-200"
         >
           {pending ? "Checking…" : "Re-check now"}
         </button>

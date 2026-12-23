@@ -17,9 +17,17 @@ export function ClearDataForm() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-left text-sm font-medium text-red-600 transition active:scale-[0.99] dark:border-red-950 dark:bg-red-950/30 dark:text-red-400"
+        className="flex w-full items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50/60 px-4 py-3 text-left transition active:scale-[0.99] dark:border-red-950 dark:bg-red-950/20"
       >
-        Clear all transactions…
+        <span className="min-w-0">
+          <span className="block text-sm font-semibold text-red-600 dark:text-red-400">Clear all transactions…</span>
+          <span className="block text-[0.6875rem] text-red-600/70 dark:text-red-400/60">
+            Resets every balance to zero. Asks for the passcode first.
+          </span>
+        </span>
+        <svg viewBox="0 0 24 24" fill="none" className="h-[1.125rem] w-[1.125rem] shrink-0 text-red-400" aria-hidden>
+          <path d="m9 6 6 6-6 6" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
       </button>
     );
   }
@@ -41,14 +49,14 @@ export function ClearDataForm() {
         value={passcode}
         onChange={(e) => setPasscode(e.target.value)}
         placeholder="App passcode"
-        className="w-full rounded-lg border border-red-200 bg-white px-3 py-2 text-sm outline-none focus:border-red-500 dark:border-red-900 dark:bg-zinc-950"
+        className="w-full rounded-xl border border-red-200 bg-white px-3 py-2 text-sm outline-none focus:border-red-500 dark:border-red-900 dark:bg-zinc-950"
       />
       <input
         type="text"
         value={confirmation}
         onChange={(e) => setConfirmation(e.target.value)}
         placeholder='Type "DELETE" to confirm'
-        className="w-full rounded-lg border border-red-200 bg-white px-3 py-2 text-sm outline-none focus:border-red-500 dark:border-red-900 dark:bg-zinc-950"
+        className="w-full rounded-xl border border-red-200 bg-white px-3 py-2 text-sm outline-none focus:border-red-500 dark:border-red-900 dark:bg-zinc-950"
       />
 
       {error && <p className="text-xs font-medium text-red-600 dark:text-red-400">{error}</p>}
@@ -71,7 +79,7 @@ export function ClearDataForm() {
               }
             });
           }}
-          className="flex-1 rounded-lg bg-red-600 py-2 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
+          className="flex-1 rounded-xl bg-red-600 py-2.5 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
         >
           {isPending ? "Clearing…" : "Permanently clear"}
         </button>
@@ -83,7 +91,7 @@ export function ClearDataForm() {
             setPasscode("");
             setConfirmation("");
           }}
-          className="rounded-lg bg-zinc-100 px-4 py-2 text-sm font-medium text-zinc-600 transition active:scale-95 dark:bg-zinc-800 dark:text-zinc-300"
+          className="rounded-xl bg-zinc-100 px-4 py-2.5 text-sm font-medium text-zinc-600 transition active:scale-95 dark:bg-zinc-800 dark:text-zinc-300"
         >
           Cancel
         </button>

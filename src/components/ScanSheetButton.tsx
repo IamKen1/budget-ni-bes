@@ -36,17 +36,28 @@ export function ScanSheetButton() {
         type="button"
         onClick={handlePick}
         disabled={isPending}
-        className="flex items-center justify-between rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm transition active:scale-[0.99] disabled:opacity-60 dark:border-zinc-800 dark:bg-zinc-900"
+        className="flex w-full items-center gap-3 rounded-2xl border border-zinc-200 bg-white px-4 py-3 text-left shadow-sm transition active:scale-[0.99] disabled:opacity-60 dark:border-zinc-800 dark:bg-zinc-900"
       >
-        <div>
-          <p className="text-sm font-medium">{isPending ? "Scanning…" : "Scan Sheet"}</p>
-          <p className="text-xs text-zinc-400">
-            Upload JenKen Family.xlsx to check for changes vs. what’s logged here
-          </p>
-        </div>
-        <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5 shrink-0 text-zinc-400">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
+          <svg viewBox="0 0 24 24" fill="none" className="h-[1.125rem] w-[1.125rem]" aria-hidden>
+            <path
+              d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-13ZM4 10h16M4 15h16M10 10v10"
+              stroke="currentColor"
+              strokeWidth={1.8}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-medium">{isPending ? "Scanning…" : "Check against the sheet"}</span>
+          <span className="block text-[0.6875rem] leading-snug text-zinc-400">
+            Upload JenKen Family.xlsx to see what’s different. Nothing changes on its own.
+          </span>
+        </span>
+        <svg viewBox="0 0 24 24" fill="none" className="h-[1.125rem] w-[1.125rem] shrink-0 text-zinc-300 dark:text-zinc-600" aria-hidden>
           <path
-            d="M4 4v16h16M8 15l3-3 3 3 4-5"
+            d="m9 6 6 6-6 6"
             stroke="currentColor"
             strokeWidth={1.8}
             strokeLinecap="round"

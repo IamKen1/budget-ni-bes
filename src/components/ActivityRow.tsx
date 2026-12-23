@@ -19,12 +19,12 @@ export function ActivityRow({
   const [error, setError] = useState<string | null>(null);
 
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl px-2 py-2.5">
+    <div className="flex items-center justify-between gap-3 px-4 py-3">
       <div className="min-w-0">
         <p className={`truncate text-sm font-medium ${state === "undone" ? "text-zinc-400 line-through" : ""}`}>
           {summary}
         </p>
-        <p className="text-xs text-zinc-400">{when}{error ? ` · ${error}` : ""}</p>
+        <p className="text-[0.6875rem] text-zinc-400">{when}{error ? ` · ${error}` : ""}</p>
       </div>
       {state === "idle" && (
         <button
