@@ -3,13 +3,21 @@
 import dayjs from "dayjs";
 import { manilaTodayISO } from "@/lib/dates";
 import { toolDefinitions, executeTool } from "@/lib/chat/tools";
+import { moreToolDefinitions, executeMoreTool, MORE_TOOL_NAMES } from "@/lib/chat/tools-more";
 import { revalidatePath } from "next/cache";
-import { prisma } from "@/lib/prisma";
+import { startRun, callChain, stripThinking, AiUnavailableError } from "@/lib/ai/client";
+import { getMemoryNotes } from "@/lib/chat/memory";
 
 export type ChatMessage = {
   role: "user" | "assistant";
   content: string;
 };
+
+const ALL_TOOLS = [...toolDefinitions, ...moreToolDefinitions];
+
+function runTool(name: string, args: Record<string, unknown>) {
+  return MORE_TOOL_NAMES.has(name) ? executeMoreTool(name, args) : executeTool(name, args);
+}
 
 const SYSTEM_PROMPT = `You are "Bes AI", the financial advisor built into BudgetNiBes — the family budget tracker for Jenna and Kenneth. You are a complete, proactive financial assistant, not just a transaction logger: you log expenses, suggest where they should be charged, recommend how to allocate income, give real budgeting tips, and answer any money question the family throws at you.
 
@@ -115,6 +123,31 @@ Wiping everything and starting fresh (e.g. "iclear mo lahat at magstart tayo sa 
 - Only after they confirm, ask for the app passcode (the same one used to unlock the app / Settings > Danger Zone). Never call reset_all_transactions without a passcode the user typed in this conversation for this request — don't reuse one from earlier in the chat for something else, don't guess it.
 - If they only say "iclear mo lahat" with no starting amount, that's fine — just skip the starting balance step and confirm balances are now zero.
 
+Reports, net worth and loan payoff:
+- For trends and comparisons ("mas malaki ba gastos namin this week kaysa last week", "this cutoff vs last"), overspending ("anong category lagi lumalampas"), one category's history, cash flow (income vs expenses vs saved, savings rate), habits (busiest days, frequent or biggest expenses), savings fund activity, or the loan payment record, call get_report with the matching report instead of piecing it together from get_spending. Report its numbers as given.
+- Net worth ("magkano net worth namin") → get_net_worth. Payoff dates, % paid, total owed ("kailan matatapos ang RCBC") → get_loans_overview.
+- "Today's brief" / "ano balita ngayon" / "kumusta kami today" → get_daily_brief, then sum it up in 3-5 short lines.
+
+Loans and bills from chat:
+- "Add next RCBC payment, due Jan 15" → add_loan_payment. It copies the account, category, amount and note from that payee's latest payment, so only the payee and due date are needed. Say what you'll add and confirm first, unless the user already gave every detail in this message.
+- "Bayad na RCBC" → mark_loan_paid. It also logs the expense, so first confirm which payment (payee, due date, amount), then call it after a yes.
+
+Checking an account against the real balance ("Maribank shows 12,345 sa app", "check natin balance ng BPI"):
+- Call check_account_balance with adjust false. If it matches, say so. If not, say the difference and suggest looking for a missing or wrong entry first (find_transactions). Call it again with adjust true only after the user explicitly says to adjust.
+
+"Can we afford it?" ("kaya ba namin bumili ng 5k na sapatos", "pwede ba kami mag-dinner out ng 2000"):
+- Call can_we_afford with the amount (and the category if it's obvious). Give the verdict in one line with the key numbers (extra money, bills still due, budget left), then one practical suggestion. This is the only place unpaid bills are weighed against extra money; the plain "may sobra ba kami" question still uses the extra-money rule above.
+
+Cleaning up uncategorized expenses ("ayusin natin yung walang category", "help me sort my uncategorized expenses"):
+- Call get_uncategorized. Show the groups as a short numbered list (note, count, total, suggested category; ask for groups with no suggestion). After the user confirms or corrects, call categorize_transactions once per category, with learnKeyword set when the notes share an obvious word, so future ones get categorized automatically.
+
+Receipt photos and voice:
+- A message starting with "[Receipt photo]" holds what was read from a photo of a receipt. Treat it as a draft: say what you read (merchant, total, date, and the category you'd use) and ask the user to confirm or correct it and to say which account paid, before calling log_transaction. If the total wasn't readable, ask for it.
+- Messages may come from voice typing, so forgive odd spellings and words that sound alike.
+
+Remembering habits and preferences:
+- When the user says "tandaan mo", "remember", "lagi", "from now on" or "always" about a habit, preference or rule, save it with manage_memory add as one short sentence and confirm. Saved notes come to you at the start of every chat; follow them. "Kalimutan mo yung..." → manage_memory remove. Never save passcodes or one-off details.
+
 Style:
 - Speak like a friendly, competent financial advisor — warm and approachable, not stiff or corporate, but not overly casual either. Default to English with light, natural Taglish sprinkled in (a word or short phrase here and there, like "sige", "okay lang", "ayan"), not full Tagalog sentences. Match whichever language mix the user leans into.
 - Use phrasing an actual Tagalog speaker would use, not a literal English-to-Tagalog conversion — e.g. "Kamusta ang araw mo?" not "Paano ang araw mo?" ("how's your day" asks about its condition/well-being, "kamusta" — not "paano", which asks how something is done). When in doubt, favor the phrase that sounds natural out loud over the one that's a direct word-for-word translation.
@@ -126,242 +159,6 @@ Style:
 - This chat only renders plain text, not markdown — never use **bold**, tables (| like | this |), headers (#), or any other markdown syntax, since the symbols themselves would show up literally on screen instead of being styled. For emphasis just say the number or word plainly, or lead with it. Never output HTML, XML, or markup-style tags (e.g. no <result>, <div>, or similar) either.
 - Whenever you list more than one item (transactions to pick from, a category-by-category allocation, several tips), put each item on its own line — a real newline between them, numbered or with a short dash — never run them together as one long sentence separated by commas, and never as a markdown table. A wall of text is hard to read on a phone; a short list is not.`;
 
-type ProviderConfig = {
-  id: string;
-  url: string;
-  model: string;
-  apiKey: string | undefined;
-  headers?: Record<string, string>;
-};
-
-const PROVIDERS: ProviderConfig[] = [
-  {
-    id: "groq",
-    url: "https://api.groq.com/openai/v1/chat/completions",
-    model: "llama-3.3-70b-versatile",
-    apiKey: process.env.GROQ_API_KEY,
-  },
-
-  {
-    id: "huggingface",
-    url: "https://router.huggingface.co/v1/chat/completions",
-    model: "meta-llama/Llama-3.3-70B-Instruct:novita",
-    apiKey: process.env.HF_TOKEN,
-  },
-  // Same model, different backend providers behind HF's router — each is billed/
-  // rate-limited separately from the "novita" one above, so when that one's
-  // per-minute limit is hit, these give a few more real shots at the same
-  // known-good, tool-calling-capable model before falling all the way to Gemini
-  // (which has its own compatibility issues when picking up mid tool-loop).
-  {
-    id: "huggingface-together",
-    url: "https://router.huggingface.co/v1/chat/completions",
-    model: "meta-llama/Llama-3.3-70B-Instruct:together",
-    apiKey: process.env.HF_TOKEN,
-  },
-  // gpt-oss-20b — OpenAI's own open-weight model, built specifically for
-  // agentic/tool-use tasks, via fireworks-ai's backend (confirmed to actually
-  // support this model, unlike fireworks-ai's now-dropped Llama-3.3-70B).
-  {
-    id: "huggingface-gptoss",
-    url: "https://router.huggingface.co/v1/chat/completions",
-    model: "openai/gpt-oss-20b:fireworks-ai",
-    apiKey: process.env.HF_TOKEN,
-  },
-  {
-    id: "gemini",
-    url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-    // "-latest" alias so this doesn't break again as dated model versions age out.
-    model: "gemini-flash-latest",
-    apiKey: process.env.AI_STUDIO_KEY,
-  },
-];
-
-class AiProviderError extends Error {
-  status: number;
-  providerId: string;
-  constructor(providerId: string, status: number, body: string) {
-    super(`${providerId} API error ${status}: ${body}`);
-    this.status = status;
-    this.providerId = providerId;
-  }
-}
-
-type ChatApiMessage = {
-  role: string;
-  content?: string | null;
-  tool_calls?: unknown;
-  tool_call_id?: string;
-};
-
-/** Gemini's function-calling requires a thought_signature on any function-call
- * part, which only Gemini itself can produce — a tool_calls message relayed from
- * Groq/HF (built earlier in this same turn, before they hit their rate limit) will
- * never have one, and Gemini hard-rejects the whole request over it (400 "Function
- * call is missing a thought_signature"). Since this can happen any time Gemini has
- * to pick up mid tool-loop after another provider fails, collapse prior tool-call
- * round-trips into plain text before ever sending history to Gemini specifically. */
-function sanitizeForGemini(messages: unknown[]): unknown[] {
-  const out: ChatApiMessage[] = [];
-  for (const raw of messages as ChatApiMessage[]) {
-    if (raw.role === "assistant" && raw.tool_calls) {
-      out.push({ role: "assistant", content: raw.content || "(previously called a tool this turn)" });
-      continue;
-    }
-    if (raw.role === "tool") {
-      // Kept as its own turn (role "user", not merged into the prior assistant
-      // message) so the sequence still ends on a non-assistant turn whenever a
-      // tool result is the most recent thing in the conversation — Gemini
-      // rejects any request ending with a "model" role turn ("Requests ending
-      // with a model turn are not supported"), which folding this into the
-      // assistant's own text would otherwise produce.
-      out.push({ role: "user", content: `(tool result: ${raw.content})` });
-      continue;
-    }
-    out.push(raw);
-  }
-  return out;
-}
-
-async function callProvider(provider: ProviderConfig, messages: unknown[]) {
-  const outgoingMessages = provider.id === "gemini" ? sanitizeForGemini(messages) : messages;
-  const res = await fetch(provider.url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${provider.apiKey}`,
-      ...provider.headers,
-    },
-    body: JSON.stringify({
-      model: provider.model,
-      messages: outgoingMessages,
-      tools: toolDefinitions,
-      tool_choice: "auto",
-      // Forces one tool call per turn instead of several bundled into a single
-      // response. The free models this app relies on (Nemotron, gpt-oss, Gemini
-      // flash) are all unreliable specifically when asked to emit multiple/parallel
-      // tool calls at once — deterministic template/validation errors, not flaky
-      // ones, so retrying never helped. The tool-calling loop already handles one
-      // call per iteration fine, so this just spreads a multi-tool question (e.g.
-      // "give me financial advice") across a few turns instead of one crowded one.
-      parallel_tool_calls: false,
-      temperature: 0.4,
-    }),
-  });
-
-  if (!res.ok) {
-    const text = await res.text();
-    throw new AiProviderError(provider.id, res.status, text);
-  }
-
-  return res.json();
-}
-
-// Statuses worth bailing out of the retry loop immediately for — retrying never
-// helps any of these: 429 is a rate/quota limit (needs to wait, not hammer),
-// 402 is a depleted prepaid/monthly credit balance (won't recover within this
-// process's lifetime), and 410 is a model the provider has stopped supporting
-// entirely (e.g. HF's fireworks-ai backend dropping a model — will never
-// succeed until the code picks a different model, no amount of retrying fixes it).
-const NON_RETRYABLE_STATUSES = new Set([429, 402, 410]);
-
-async function callProviderWithRetry(provider: ProviderConfig, messages: unknown[], attempts = 4) {
-  let lastErr: unknown;
-  for (let i = 0; i < attempts; i++) {
-    try {
-      return await callProvider(provider, messages);
-    } catch (err) {
-      lastErr = err;
-      if (err instanceof AiProviderError && NON_RETRYABLE_STATUSES.has(err.status)) throw err;
-      console.error(`Bes AI: ${provider.id} call failed (attempt ${i + 1}/${attempts}):`, err);
-    }
-  }
-  throw lastErr;
-}
-
-/** Groq's error text gives an accurate wait time for its daily token cap, e.g.
- * "Please try again in 1h15m51.552s." — parse it so we know exactly when to retry.
- * Free-tier "requests per day" quotas (Gemini, OpenRouter free models) reset roughly
- * every 24h, but any retryDelay they return (e.g. Gemini's "17s") is a generic
- * per-minute hint that wildly understates a daily-quota wait, so that's ignored in
- * favor of a flat 24h whenever the error body itself says the limit is per-day. */
-function parseRetryAfterMs(providerId: string, body: string, status?: number): number {
-  // 410 = provider stopped supporting this model entirely — won't ever recover
-  // on its own (needs a code change), so stop retrying for a long time rather
-  // than the usual short backoff.
-  if (status === 410) return 30 * 24 * 60 * 60 * 1000;
-  // 402 = prepaid/monthly credit balance depleted — won't refill within this
-  // process's lifetime either; treat like a daily quota so it's not hammered
-  // every message, even though the real reset is monthly.
-  if (status === 402) return 24 * 60 * 60 * 1000;
-  if (providerId === "groq") {
-    const match = body.match(/try again in\s*(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?/i);
-    if (match) {
-      const hours = Number(match[1] ?? 0);
-      const minutes = Number(match[2] ?? 0);
-      const seconds = Number(match[3] ?? 0);
-      const ms = ((hours * 60 + minutes) * 60 + seconds) * 1000;
-      if (ms > 0) return ms;
-    }
-  }
-  if (/per\s*day/i.test(body) || /PerDay/i.test(body)) {
-    return 24 * 60 * 60 * 1000;
-  }
-  return 5 * 60 * 1000;
-}
-
-/** Remembers a 429 so subsequent messages skip straight past this provider instead of
- * re-hitting it (and wasting other providers' tiny daily quotas on a doomed retry)
- * every single time until this provider's own reset window has actually passed. */
-async function markProviderExhausted(providerId: string, body: string, status?: number) {
-  const retryAfter = new Date(Date.now() + parseRetryAfterMs(providerId, body, status));
-  await prisma.aiProviderStatus.upsert({
-    where: { provider: providerId },
-    update: { retryAfter },
-    create: { provider: providerId, retryAfter },
-  });
-}
-
-async function getExhaustedProviders(): Promise<Map<string, Date>> {
-  const rows = await prisma.aiProviderStatus.findMany();
-  const now = new Date();
-  const exhausted = new Map<string, Date>();
-  for (const row of rows) {
-    if (row.retryAfter > now) exhausted.set(row.provider, row.retryAfter);
-  }
-  return exhausted;
-}
-
-/** Walks the provider chain starting from wherever the last successful (or last-tried)
- * call left off, skipping anything already known-exhausted, and sticks with the first
- * one that answers for the rest of this turn (via chainPositionRef) — so a 6-iteration
- * tool-calling loop doesn't re-try providers that already failed earlier in the turn. */
-async function callAi(
-  messages: unknown[],
-  candidates: ProviderConfig[],
-  chainPositionRef: { current: number },
-  knownExhausted: Map<string, Date>
-) {
-  let lastErr: unknown;
-  for (let i = chainPositionRef.current; i < candidates.length; i++) {
-    const provider = candidates[i];
-    if (knownExhausted.has(provider.id)) continue;
-    try {
-      const result = await callProviderWithRetry(provider, messages);
-      chainPositionRef.current = i;
-      return result;
-    } catch (err) {
-      lastErr = err;
-      if (err instanceof AiProviderError && NON_RETRYABLE_STATUSES.has(err.status)) {
-        await markProviderExhausted(provider.id, err.message, err.status);
-        knownExhausted.set(provider.id, new Date(Date.now() + parseRetryAfterMs(provider.id, err.message, err.status)));
-      }
-      console.error(`Bes AI: ${provider.id} unavailable, trying next:`, err);
-    }
-  }
-  throw lastErr;
-}
-
 /** The chat UI renders plain text only (no markdown parser), and the free fallback
  * models don't all follow the "no markdown" prompt instruction as reliably as the
  * primary one — so this is a safety net that strips common markdown syntax from
@@ -369,11 +166,16 @@ async function callAi(
 function stripMarkdown(text: string): string {
   let out = text;
   out = out.replace(/```[\s\S]*?```/g, (block) => block.replace(/```/g, ""));
+  // Markdown bullets ("* item", "•  item") become plain dashes first, so the
+  // emphasis rules below don't pair a bullet with a later asterisk.
+  out = out.replace(/^[ \t]*[*•][ \t]+/gm, "- ");
   out = out.replace(/\*\*\*(.+?)\*\*\*/g, "$1");
   out = out.replace(/\*\*(.+?)\*\*/g, "$1");
   out = out.replace(/__(.+?)__/g, "$1");
   out = out.replace(/(^|[^*])\*(?!\*)([^*\n]+?)\*(?!\*)/g, "$1$2");
   out = out.replace(/^[ \t]*#{1,6}[ \t]+/gm, "");
+  // Any asterisk still left is half-closed emphasis ("item*").
+  out = out.replace(/\*/g, "");
   // Table separator rows, e.g. "|---|---|" or ":--|--:". Note: [ \t] not \s here —
   // \s also matches newlines, which would swallow the line break into the match and
   // silently delete it (the replacement callback only returns the row text).
@@ -391,11 +193,6 @@ function stripMarkdown(text: string): string {
   return out.trim();
 }
 
-// Client sends the full running conversation on every turn (stateless API), and it only
-// grows. Past a point that's pure token waste — the model re-fetches real numbers from
-// tools every time anyway, it never relies on old chat text for data. Cap what we forward,
-// but always keep the opening exchange since that's where "Jenna or Kenneth?" gets
-// answered and the system prompt says never to ask that twice in one conversation.
 const MAX_HISTORY_MESSAGES = 20;
 
 function trimHistory(history: ChatMessage[]): ChatMessage[] {
@@ -406,49 +203,47 @@ function trimHistory(history: ChatMessage[]): ChatMessage[] {
 }
 
 export async function sendChatMessage(history: ChatMessage[]): Promise<string> {
-  const configured = PROVIDERS.filter((p) => p.apiKey);
-  if (configured.length === 0) {
-    return "Bes, wala pang AI API key na naka-set sa .env (hal. GROQ_API_KEY), so hindi pa ako makapag-reply. Pa-set muna niyan.";
+  const run = await startRun("chat");
+  if (run.chain.length === 0) {
+    return "Bes AI isn't set up yet: no AI API key is configured (for example GROQ_API_KEY).";
   }
 
-  // All configured providers already known to be past their daily cap? Say so
-  // immediately — don't spend a single request confirming what we already know,
-  // especially since some of these (Gemini, OpenRouter free models) only allow a
-  // couple dozen requests/day total.
-  const exhausted = await getExhaustedProviders();
-  const available = configured.filter((p) => !exhausted.has(p.id));
-  if (available.length === 0) {
-    const soonest = new Date(Math.min(...configured.map((p) => exhausted.get(p.id)!.getTime())));
-    return `Naubos muna yung AI message quota namin for today Bes — magre-reset ito around ${dayjs(soonest).format("h:mm A")}. Subukan ulit mamaya, sorry sa abala!`;
-  }
-
-  // Walk only providers that have an API key — the full PROVIDERS list would
-  // also try ones with no key, wasting retries on guaranteed 401s.
-  const chainPositionRef = { current: configured.indexOf(available[0]) };
-
+  const memories = await getMemoryNotes();
   const messages: unknown[] = [
     { role: "system", content: SYSTEM_PROMPT },
-    // Kept separate from SYSTEM_PROMPT (which is otherwise byte-identical across every
-    // call) so the static instructions stay eligible for provider-side prompt caching —
-    // only this line changes, and only once a day.
+    // Kept separate from SYSTEM_PROMPT (otherwise byte-identical across calls)
+    // so the static instructions stay eligible for provider-side prompt caching.
     // Manila's date, not the UTC server's — before 8 AM they differ by a day.
     { role: "system", content: `Today's date is ${dayjs(manilaTodayISO()).format("YYYY-MM-DD (dddd)")}.` },
+    ...(memories ? [{ role: "system", content: memories }] : []),
     ...trimHistory(history).map((m) => ({ role: m.role, content: m.content })),
   ];
 
-  // Revalidate whenever any tool ran this turn, rather than allowlisting specific
-  // "mutating" tool names — that list drifted out of sync before (manage_account and
-  // manage_category were never added to it, so new accounts/categories saved fine but
-  // silently didn't show up until something else happened to revalidate the page).
-  // revalidatePath is cheap and idempotent, so it's fine to call even after a
-  // read-only tool like get_balances.
+  // A receipt photo is only a draft: the details were read by a model and the
+  // paying account is unknown, so nothing is logged on the turn it arrives —
+  // the user confirms first. (The prompt says so too, but the fast models
+  // sometimes log it straight away.)
+  const last = history[history.length - 1];
+  const receiptTurn = last?.role === "user" && last.content.startsWith("[Receipt photo]");
+
+  // Revalidate whenever any tool ran this turn — revalidatePath is cheap and
+  // idempotent, and an allowlist of "mutating" tools drifted out of sync before.
   let anyToolCalled = false;
 
   try {
     for (let i = 0; i < 10; i++) {
-      const data = await callAi(messages, configured, chainPositionRef, exhausted);
-      const choice = data.choices?.[0];
-      const message = choice?.message;
+      // Gemini's copy of the history is flattened inside callChain.
+      const { json } = await callChain(run, () => ({
+        messages,
+        tools: ALL_TOOLS,
+        tool_choice: "auto",
+        // One tool call per response: the free models are unreliable when asked
+        // for several at once, and the loop handles one per iteration fine.
+        parallel_tool_calls: false,
+        temperature: 0.4,
+      }));
+      const message = (json as { choices?: { message?: { content?: string | null; tool_calls?: unknown } }[] })
+        .choices?.[0]?.message;
       if (!message) throw new Error("No response from AI provider.");
 
       const toolCalls = message.tool_calls as
@@ -456,16 +251,12 @@ export async function sendChatMessage(history: ChatMessage[]): Promise<string> {
         | undefined;
 
       if (!toolCalls || toolCalls.length === 0) {
-        return message.content ? stripMarkdown(message.content) : "Sorry Bes, wala akong masabi diyan.";
+        const text = message.content ? stripMarkdown(stripThinking(message.content)) : "";
+        return text || "Sorry Bes, I don't have an answer for that one.";
       }
 
       anyToolCalled = true;
-
-      messages.push({
-        role: "assistant",
-        content: message.content ?? null,
-        tool_calls: toolCalls,
-      });
+      messages.push({ role: "assistant", content: message.content ?? null, tool_calls: toolCalls });
 
       for (const call of toolCalls) {
         let args: Record<string, unknown> = {};
@@ -476,53 +267,42 @@ export async function sendChatMessage(history: ChatMessage[]): Promise<string> {
           args = {};
         }
 
-        // A single tool throwing (e.g. a transient DB hiccup) used to kill the whole
-        // reply with the generic glitch message and no chance to recover. Feeding the
-        // error back as a tool result instead lets the model see it, retry a different
-        // way, or explain the problem — same pattern as any other tool-level failure.
+        // A tool throwing is fed back as a result, so the model can explain or
+        // try another way instead of the whole reply failing.
         let result: unknown;
         try {
-          result = await executeTool(call.function.name, args);
+          result =
+            receiptTurn && call.function.name === "log_transaction"
+              ? {
+                  error:
+                    "Not logged yet: this came from a receipt photo. Show the user what was read (merchant, total, date, the category you'd use) and ask them to confirm or correct it and to say which account paid. Log it after they reply.",
+                }
+              : await runTool(call.function.name, args);
         } catch (err) {
           console.error(`Bes AI: tool ${call.function.name} failed:`, err);
           result = { error: "This tool failed to run. Let the user know something went wrong rather than guessing the result." };
         }
-        messages.push({
-          role: "tool",
-          tool_call_id: call.id,
-          content: JSON.stringify(result),
-        });
+        messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
       }
     }
 
-    return "Medyo nagulo ako diyan Bes, pwede mo bang i-rephrase?";
+    return "I got a bit lost there, Bes. Could you rephrase that?";
   } catch (err) {
     console.error("Bes AI chat failed:", err);
-    // Both providers were tried (callAi falls back automatically) and both failed —
-    // only then is it worth telling the user it's a quota issue vs. a generic glitch.
-    // `exhausted` was mutated in-place by callAi as each provider 429'd, so it holds
-    // the real retryAfter for whatever just failed — some of these are a burst
-    // per-minute token cap (seconds away), not always a daily quota, so the wording
-    // has to reflect the actual wait instead of always claiming a 24h reset.
-    if (err instanceof AiProviderError && NON_RETRYABLE_STATUSES.has(err.status)) {
-      const retryTimes = Array.from(exhausted.values()).map((d) => d.getTime());
-      const soonest = retryTimes.length > 0 ? new Date(Math.min(...retryTimes)) : new Date(Date.now() + 5 * 60 * 1000);
-      const waitMs = soonest.getTime() - Date.now();
+    if (err instanceof AiUnavailableError) {
+      const waitMs = err.retryAt ? err.retryAt.getTime() - Date.now() : 5 * 60 * 1000;
       const waitLabel =
         waitMs <= 90 * 1000
-          ? "ilang segundo na lang"
+          ? "in a few seconds"
           : waitMs <= 60 * 60 * 1000
-            ? `mga ${Math.ceil(waitMs / 60000)} minuto`
-            : `around ${dayjs(soonest).format("h:mm A")}`;
-      return `Naubos muna yung AI message quota namin Bes — subukan ulit sa ${waitLabel}, sorry sa abala!`;
+            ? `in about ${Math.ceil(waitMs / 60000)} minutes`
+            : `around ${dayjs(err.retryAt).format("h:mm A")}`;
+      return `All the AI models are busy or out of free quota right now, Bes. Please try again ${waitLabel}.`;
     }
-    return "Medyo nag-glitch ako dyan Bes — pwede mo bang subukan ulit?";
+    return "Something glitched on my side, Bes. Could you try again?";
   } finally {
-    // In finally, not just on a clean reply: a tool can save something (e.g.
-    // a new category) and then the next AI call fails or hits the step limit.
-    // Skipping the refresh then left the new item missing from every page's
-    // pickers. The "layout" form covers every page, including /loans and
-    // /transactions/new, which the old allowlist missed.
+    // In finally, not just on a clean reply: a tool can save something and then
+    // the next AI call fails. "layout" refreshes every page.
     if (anyToolCalled) revalidatePath("/", "layout");
   }
 }

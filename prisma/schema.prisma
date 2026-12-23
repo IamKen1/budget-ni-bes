@@ -210,6 +210,32 @@ model AiProviderStatus {
   updatedAt   DateTime @updatedAt
 }
 
+/// The models Bes AI found working for each provider, best first. Found
+/// automatically by listing the provider's models and test-calling them; looked
+/// up again every few days and right away when a model stops existing.
+model AiModelChoice {
+  provider  String   @id
+  models    String[]
+  /// Largest request (tokens) each model accepts, by model id, when the
+  /// provider caps it (Groq's free tier: 8000 a minute). Bigger requests skip it.
+  limits    Json?
+  checkedAt DateTime
+}
+
+/// Things the family asked Bes AI to remember (habits, preferences, rules).
+model AiMemory {
+  id        String   @id @default(cuid())
+  content   String
+  createdAt DateTime @default(now())
+}
+
+/// The daily brief's AI-written line, made once per Manila day.
+model DailyBrief {
+  day       String   @id
+  tip       String
+  createdAt DateTime @default(now())
+}
+
 /// Records every create/update/delete so it can be shown and undone from Settings.
 model ActivityLog {
   id       String         @id @default(cuid())

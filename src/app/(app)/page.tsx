@@ -28,6 +28,7 @@ import { RefreshButton } from "@/components/RefreshButton";
 import { DesktopDashboard } from "@/components/desktop/DesktopDashboard";
 import { CategoryRow } from "@/components/CategoryRow";
 import { MarkPaidButton } from "@/components/MarkPaidButton";
+import { DailyBrief } from "@/components/brief/DailyBrief";
 import { expenseHint, periodProgress, rankExpenses } from "@/lib/category-status";
 
 function SectionHeader({ title, href, linkLabel }: { title: string; href?: string; linkLabel?: string }) {
@@ -163,6 +164,7 @@ export default async function DashboardPage({
         transactions={allTransactions}
         upcomingLoanGroup={upcomingLoanGroup ?? null}
         salarySuggestion={salarySuggestion}
+        brief={<DailyBrief />}
       />
     </div>
     <div className="flex flex-col gap-6 pb-4 lg:hidden">
@@ -242,6 +244,8 @@ export default async function DashboardPage({
         daysLeftText={`${daysLeft} ${daysLeft === 1 ? "day" : "days"} left`}
         extraMoney={extraMoney}
       />
+
+      <DailyBrief />
 
       {(dueThisPeriod.length > 0 || overCategories.length > 0) && (
         <section>

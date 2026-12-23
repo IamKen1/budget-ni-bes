@@ -7,12 +7,50 @@ import { logout } from "@/lib/actions/session";
 import { AdvanceCutoffForm } from "@/components/AdvanceCutoffForm";
 import { describeCutoff, getCurrentCutoff, getCutoffAdvances, nextCutoffBoundary } from "@/lib/queries";
 import dayjs from "dayjs";
+import { describeModels } from "@/lib/ai/models";
+import { prisma } from "@/lib/prisma";
+import { AiModelsCard, type AiModelRow } from "@/components/AiModelsCard";
+
+const AI_PROVIDERS: Record<string, { label: string; purpose: string }> = {
+  groq: { label: "Groq", purpose: "chat" },
+  gemini: { label: "Google Gemini", purpose: "chat, receipts" },
+  openrouter: { label: "OpenRouter", purpose: "chat backup" },
+  huggingface: { label: "Hugging Face", purpose: "chat backup" },
+  "openrouter-vision": { label: "OpenRouter", purpose: "receipts backup" },
+  "groq-stt": { label: "Groq Whisper", purpose: "voice" },
+};
+
+async function getAiModelRows(): Promise<AiModelRow[]> {
+  const [models, paused] = await Promise.all([
+    describeModels(),
+    prisma.aiProviderStatus.findMany({ where: { retryAfter: { gt: new Date() } } }),
+  ]);
+  const order = Object.keys(AI_PROVIDERS);
+  return models
+    .sort((a, b) => order.indexOf(a.provider) - order.indexOf(b.provider))
+    .map((m) => {
+      const caps = Object.values(m.limits);
+      const small = caps.length > 0 && Math.max(...caps) < 12_000;
+      return {
+        provider: m.provider,
+        label: AI_PROVIDERS[m.provider]?.label ?? m.provider,
+        purpose: AI_PROVIDERS[m.provider]?.purpose ?? "",
+        models: m.models,
+        checked: dayjs(m.checkedAt).format("MMM D, h:mm A"),
+        note: small
+          ? `Free tier takes up to ${Math.round(Math.max(...caps) / 1000)}k tokens a request: too small for a chat, used for the daily brief`
+          : null,
+        paused: paused.filter((p) => p.provider.startsWith(`${m.provider}:`)).length,
+      };
+    });
+}
 
 export default async function SettingsPage({
   searchParams,
 }: {
   searchParams: Promise<{ page?: string }>;
 }) {
+  const aiModelRows = await getAiModelRows();
   const { page: pageParam } = await searchParams;
   const page = Math.max(1, Number(pageParam) || 1);
   const [activity, cutoff, advances] = await Promise.all([
@@ -95,6 +133,16 @@ export default async function SettingsPage({
             </Link>
           </div>
         )}
+      </section>
+
+      <section>
+        <h2 className="px-1 pb-2 text-sm font-semibold text-zinc-500 dark:text-zinc-400">
+          Bes AI models
+        </h2>
+        <p className="px-1 pb-2 text-xs text-zinc-400">
+          Bes AI finds working free models by itself and switches when one stops working. Nothing to set by hand.
+        </p>
+        <AiModelsCard rows={aiModelRows} />
       </section>
 
       <section>

@@ -35,6 +35,7 @@ export function DesktopDashboard({
   transactions,
   upcomingLoanGroup,
   salarySuggestion,
+  brief,
 }: {
   view: "cutoff" | "month";
   periodLabel: string;
@@ -57,6 +58,8 @@ export function DesktopDashboard({
   transactions: SerializedTransaction[];
   upcomingLoanGroup: LoanPaymentMonthGroup | null;
   salarySuggestion: EarlySalarySuggestion | null;
+  /** The daily brief, shown above the transactions. */
+  brief?: React.ReactNode;
 }) {
   return (
     <DesktopFilterProvider>
@@ -80,6 +83,7 @@ export function DesktopDashboard({
           salarySuggestion={salarySuggestion}
         />
         <main className="flex min-w-0 flex-1 flex-col bg-zinc-50 dark:bg-zinc-900/40">
+          {brief && <div className="px-4 pt-4 pb-3">{brief}</div>}
           <AddTransactionButton accounts={accounts} categories={[...expenseCategories, ...savingsCategories]} />
           <DesktopTransactionPanel transactions={transactions} />
         </main>

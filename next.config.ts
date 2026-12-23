@@ -9,6 +9,11 @@ const nextConfig: NextConfig = {
     staleTimes: {
       dynamic: 30,
     },
+    // Receipt photos (shrunk in the browser to ~0.5 MB) and voice notes are
+    // sent to Bes AI through server actions; the default limit is 1 MB.
+    serverActions: {
+      bodySizeLimit: "4mb",
+    },
   },
 };
 

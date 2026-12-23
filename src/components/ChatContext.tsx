@@ -1,15 +1,27 @@
 "use client";
 
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 
-const ChatContext = createContext<{
+type ChatContextValue = {
   open: boolean;
   setOpen: (open: boolean) => void;
-} | null>(null);
+  /** Opens Bes AI and sends this message right away. */
+  ask: (prompt: string) => void;
+  /** ChatWidget registers how to send; ask() uses it. */
+  senderRef: React.RefObject<((text: string) => void) | null>;
+};
+
+const ChatContext = createContext<ChatContextValue | null>(null);
 
 export function ChatProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  return <ChatContext.Provider value={{ open, setOpen }}>{children}</ChatContext.Provider>;
+  const senderRef = useRef<((text: string) => void) | null>(null);
+  const ask = useCallback((prompt: string) => {
+    setOpen(true);
+    senderRef.current?.(prompt);
+  }, []);
+  const value = useMemo(() => ({ open, setOpen, ask, senderRef }), [open, ask]);
+  return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
 }
 
 export function useChat() {

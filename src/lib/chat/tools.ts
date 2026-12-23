@@ -637,7 +637,7 @@ function normalizeAccountName(name: string) {
 // then bidirectional substring containment (stored name is a substring of the input,
 // or vice versa) — e.g. stored "BPI" matches spoken "BPI Credit Card" and vice versa.
 // Returns undefined (never a wrong guess) when nothing or more than one candidate matches.
-function matchAccount<T extends { name: string }>(accounts: T[], name: string): T | undefined {
+export function matchAccount<T extends { name: string }>(accounts: T[], name: string): T | undefined {
   const target = normalizeAccountName(name);
   if (!target) return undefined;
 
@@ -660,7 +660,7 @@ async function resolveAccount(name?: string, archived = false) {
 // Exact (case-insensitive) name first, then a substring match only when it's
 // unambiguous — "Car" must not silently pick between "Car Fund" and
 // "Motor/Car Gas/Diesel" just because of sort order.
-function matchCategory<T extends { name: string }>(categories: T[], name: string): T | undefined {
+export function matchCategory<T extends { name: string }>(categories: T[], name: string): T | undefined {
   const target = name.trim().toLowerCase();
   if (!target) return undefined;
   const exact = categories.find((c) => c.name.toLowerCase() === target);
